@@ -1703,3 +1703,20 @@ From the tree mock-ups, the living and the dead trees are now gnarled (`GnarledT
   - the car's in a gnarled tree;
   - vines hang from the trees' real boughs;
   - owls sit clear of the thicker trunks.
+
+## The scour remade: The Seam
+
+The built-in scour is now a sculpt instead of tubes and ellipsoids: a starved body of rib, cord and wet black
+skin, one shoulder hitched up, its head stitched shut from crown to chin.
+
+- **Its mouth is its whole head.** As it closes in the stitches tear and the head splits down the seam into two
+  halves, toothed along the edges, threads stretching between them, its throat glowing inside.
+- **Lit by default:** the flashlight shows wet skin, bone and stitches. `ScourConfig` > **Lit Body** off gives the
+  flat black silhouette back. While it forms out of the air it's always black.
+- **Same moves:** every pose, peek, lunge, twitch and trailing leg works as before, on a skeleton fitted to the
+  sculpt (`ScourRig`). Reach, Lunge and the peeks were worked out again for its longer, uneven arms, so its hand
+  still grips the bark and nothing sticks out from behind the trunk.
+- **Two meshes:** 130,000 triangles within 8 m of the camera, 15,000 further off, shared by every scour
+  (`ScourBody`). Watch the frame time (F9) with several close at once.
+- **To change the shape:** edit `Tools/ScourSculpt/sculpt.cpp`, then run `bake.py` (about 20 s). It writes
+  `Assets/Game/Entities/Resources/ScourBody.bytes`.

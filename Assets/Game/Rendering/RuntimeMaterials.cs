@@ -28,7 +28,7 @@ namespace Game.Rendering
             return m;
         }
 
-        /// <summary>A lit material (the scour's fangs, or its optional dark lit body).</summary>
+        /// <summary>A lit material.</summary>
         public static Material Lit(string name, Color color, float smoothness, bool doubleSided = false)
         {
             var m = new Material(Shader.Find("HDRP/Lit")) { name = name };

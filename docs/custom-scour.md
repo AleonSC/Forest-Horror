@@ -2,7 +2,7 @@
 
 The scour's behaviour doesn't depend on how it looks. Two looks plug in:
 
-- **Built-in** (default): the procedural figure made in code.
+- **Built-in** (default): "The Seam", a sculpted figure whose stitched head splits in two (`Tools/ScourSculpt`).
 - **Your model**: any prefab you make.
 
 Switch with one checkbox: `Assets/Config/Entities/ScourConfig` > **Use Custom Model**.

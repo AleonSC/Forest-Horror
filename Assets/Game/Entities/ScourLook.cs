@@ -96,6 +96,14 @@ namespace Game.Entities
         /// <summary>Glowing eyes at these points (parented to <paramref name="bone"/>), or glow on the model's own eye renderers.</summary>
         protected void AddEyes(Transform bone, Vector3[] localPoints, float size, Renderer[] ownEyes = null)
         {
+            var bones = new Transform[localPoints.Length];
+            for (int i = 0; i < bones.Length; i++) bones[i] = bone;
+            AddEyes(bones, localPoints, size, ownEyes);
+        }
+
+        /// <summary>Glowing eyes, each parented to its own bone.</summary>
+        protected void AddEyes(Transform[] bones, Vector3[] localPoints, float size, Renderer[] ownEyes = null)
+        {
             if (ownEyes != null && ownEyes.Length > 0)
             {
                 eyes = new Transform[ownEyes.Length];
@@ -114,7 +122,7 @@ namespace Game.Entities
                     Destroy(eye.GetComponent<Collider>());
                     eye.name = "Eye";
                     eye.layer = Layers.Entities;
-                    eye.transform.SetParent(bone, false);
+                    eye.transform.SetParent(bones[i], false);
                     eye.transform.localPosition = localPoints[i];
                     eye.transform.localScale = new Vector3(1f, 0.65f, 0.6f) * size;
                     eye.GetComponent<Renderer>().sharedMaterial = eyeMat;
@@ -252,32 +260,51 @@ namespace Game.Entities
         }
 
         /// <summary>
-        /// Points on the body's surface as it stands right now, in the world (for it coming apart): taken from its
-        /// skinned and plain meshes.
+        /// Points on the body's surface as it stands right now, in the world (for it coming apart): spread evenly
+        /// over its skinned and plain meshes, however finely each part of them is made.
         /// </summary>
         public Vector3[] SamplePoints(int count)
         {
-            var all = new System.Collections.Generic.List<Vector3>();
+            var corners = new System.Collections.Generic.List<Vector3>(); // (three to a triangle)
+            var areas = new System.Collections.Generic.List<float>();     // (running total)
+            float area = 0f;
             var baked = new Mesh();
             foreach (var r in renderers)
             {
                 if (r == null || !r.enabled || r.gameObject.layer == Layers.Effects) continue; // (not the glows)
+                if (r.sharedMaterial == eyeMat) continue; // (nor the eyes: they get their own lingering glow)
                 Mesh mesh = null;
-                Matrix4x4 toWorld = r.transform.localToWorldMatrix;
                 if (r is SkinnedMeshRenderer skinned)
                 {
-                    skinned.BakeMesh(baked, false); // (in its own space, unscaled: toWorld does the rest)
+                    skinned.BakeMesh(baked, true); // (in its own space, so toWorld does all of it)
                     mesh = baked;
                 }
                 else if (r.TryGetComponent<MeshFilter>(out var mf)) mesh = mf.sharedMesh;
                 if (mesh == null) continue;
-                // (Skip the eyes: they get their own lingering glow.)
-                if (r.sharedMaterial == eyeMat) continue;
-                foreach (var v in mesh.vertices) all.Add(toWorld.MultiplyPoint3x4(v));
+                Matrix4x4 toWorld = r.transform.localToWorldMatrix;
+                var vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++) vertices[i] = toWorld.MultiplyPoint3x4(vertices[i]);
+                var triangles = mesh.triangles;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    Vector3 a = vertices[triangles[i]], b = vertices[triangles[i + 1]], c = vertices[triangles[i + 2]];
+                    area += Vector3.Cross(b - a, c - a).magnitude;
+                    corners.Add(a);
+                    corners.Add(b);
+                    corners.Add(c);
+                    areas.Add(area);
+                }
             }
             Destroy(baked);
-            var picked = new Vector3[Mathf.Min(count, all.Count)];
-            for (int i = 0; i < picked.Length; i++) picked[i] = all[Random.Range(0, all.Count)];
+            var picked = new Vector3[areas.Count > 0 ? count : 0];
+            for (int i = 0; i < picked.Length; i++)
+            {
+                int at = areas.BinarySearch(Random.value * area);
+                at = Mathf.Min(at < 0 ? ~at : at, areas.Count - 1) * 3;
+                float u = Random.value, v = Random.value;
+                if (u + v > 1f) { u = 1f - u; v = 1f - v; }
+                picked[i] = corners[at] + (corners[at + 1] - corners[at]) * u + (corners[at + 2] - corners[at]) * v;
+            }
             return picked;
         }
 

@@ -198,7 +198,7 @@ namespace Game.Entities
         public bool eyeLightOnSurfaces;
 
         [Header("Mouth")]
-        [Range(1f, 15f), Tooltip("Its mouth starts to drop open within this distance...")]
+        [Range(1f, 15f), Tooltip("Its mouth starts to open within this distance (the built-in scour's whole head splits in two)...")]
         public float mouthOpenDistance = 6f;
         [Range(0.5f, 10f), Tooltip("...and is fully open at this distance.")]
         public float mouthFullDistance = 2.8f;
@@ -210,8 +210,8 @@ namespace Game.Entities
         public float mouthGlareRange = 7f;
 
         [Header("Body")]
-        [Tooltip("Off: a flat black silhouette. On: a very dark body the light picks the bones out of. New scours only.")]
-        public bool litBody;
+        [Tooltip("On: wet black skin, bone and stitches that a light shows. Off: a flat black silhouette. New scours only.")]
+        public bool litBody = true;
         [Range(1f, 4f)] public float height = 2.4f;
         [Range(0f, 1f), Tooltip("Chance of an extra pair of arms.")]
         public float extraArmsChance = 0f;

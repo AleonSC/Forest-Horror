@@ -1,86 +1,87 @@
 using Game.Core;
 using Game.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace Game.Entities
 {
     /// <summary>
-    /// The built-in scour (used when ScourConfig has no custom model): the figure from <see cref="ScourRig"/>,
-    /// posed, with a jaw that drops open on a glowing throat and fangs, legs that trail, and twitches.
+    /// The built-in scour (used when ScourConfig has no custom model): the sculpted figure from
+    /// <see cref="ScourRig"/>, posed, its legs trailing, twitching. Its mouth is its whole head: the stitches down
+    /// its face tear and the two halves swing apart on the teeth between them, lit from down its throat.
     /// </summary>
     public sealed class ProceduralScourLook : ScourLook
     {
+        const float DetailDistance = 8f; // (nearer the camera than this, it's drawn in full detail)
+
         ScourRig rig;
-        Material bodyMat, throatMat, fangMat;
+        Transform throat;
+        Light throatLight;
+        Material bodyMat, throatMat;
         PoseShape pose, target;
         float poseRate = 4f;
         Vector3 lastPosition;
         Vector3 legSwing;
         float twitchTimer = 2f;
         Vector3 twitchHead, twitchFingers;
+        float lean;
+        bool near, whole = true;
 
         public override Vector3 Chest => rig.SpineMid.position;
 
         protected override void BuildLook(ScourConfig config, System.Random rng)
         {
-            bodyMat = s.litBody ? RuntimeMaterials.Lit("Scour body", new Color(0.02f, 0.02f, 0.022f), 0.35f, true)
-                                : RuntimeMaterials.Unlit("Scour body", Color.black, true);
+            bodyMat = s.litBody ? ScourBody.Skin : ScourBody.Shade;
             throatMat = RuntimeMaterials.Glow("Scour throat", GlareColor);
-            fangMat = RuntimeMaterials.Lit("Scour fangs", new Color(0.55f, 0.5f, 0.44f), 0.5f);
+            lean = -3f + (float)rng.NextDouble() * 6f; // each one a little different
 
             int extraPairs = rng.NextDouble() < s.extraArmsChance ? (rng.NextDouble() < 0.5 ? 1 : 2) : 0;
             rig = new ScourRig();
-            rig.Build(visual, s.height, extraPairs, bodyMat, rng);
-            float k = rig.Scale;
+            rig.Build(visual, s.height, extraPairs, rng);
+            rig.SetMaterials(bodyMat, ScourBody.Shade);
 
-            AddEyes(rig.Head, new[] { rig.EyeLeft, rig.EyeRight }, 0.034f * k);
-            AddEyeLight(rig.Head, (rig.EyeLeft + rig.EyeRight) * 0.5f + Vector3.forward * 0.15f * k);
+            // (Everything on the bones is in the units of a 2.4 m figure: the rig is scaled to its height.)
+            AddEyes(rig.HeadHalf, new[] { new Vector3(-0.038f, 0.127f, 0.09f), new Vector3(0.038f, 0.127f, 0.09f) }, 0.034f); // one goes with each half
+            AddEyeLight(rig.Head, new Vector3(0f, 0.127f, 0.25f));
 
-            // The throat: a glowing hollow behind the lips, fangs above and below.
-            var throat = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(throat.GetComponent<Collider>());
-            throat.name = "Throat";
-            throat.layer = Layers.Entities;
-            throat.transform.SetParent(rig.Head, false);
-            throat.transform.localPosition = rig.ThroatCentre;
-            throat.transform.localScale = new Vector3(0.06f, 0.05f, 0.05f) * k;
-            throat.GetComponent<Renderer>().sharedMaterial = throatMat;
-            Fangs("Upper Fangs", rig.Head, rig.MouthFront + new Vector3(0f, 0.005f, -0.01f) * k, -1f, k);
-            Fangs("Lower Fangs", rig.Jaw, new Vector3(0f, -0.035f, 0.07f) * k, 1f, k);
-            AddGlare(rig.Head, rig.MouthFront, Quaternion.Euler(28f, 0f, 0f)); // out and down: a red pool on the ground
+            // Down its throat: a glow so bright it glares, lighting the flesh and the teeth round it.
+            var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(ball.GetComponent<Collider>());
+            ball.name = "Throat";
+            ball.layer = Layers.Entities;
+            ball.GetComponent<Renderer>().sharedMaterial = throatMat;
+            throat = ball.transform;
+            throat.SetParent(rig.Head, false);
+            throat.localPosition = new Vector3(0f, 0.035f, 0.03f);
+            var glow = new GameObject("Throat Glow");
+            glow.transform.SetParent(rig.Head, false);
+            glow.transform.localPosition = new Vector3(0f, 0.09f, 0.12f);
+            glow.AddHDLight(LightType.Point).affectsVolumetric = false;
+            throatLight = glow.GetComponent<Light>();
+            throatLight.shadows = LightShadows.None;
+            throatLight.color = GlareColor;
+            throatLight.range = 1.2f;
+            throatLight.enabled = false;
+            AddGlare(rig.Head, new Vector3(0f, 0.07f, 0.12f), Quaternion.Euler(28f, 0f, 0f)); // out and down: a red pool on the ground
 
             pose = target = PoseShape.For(ScourPose.Neutral, 1);
             lastPosition = transform.position;
+            ApplyPose();
+            PoseHead(0f);
         }
 
-        void Fangs(string name, Transform bone, Vector3 at, float dir, float k)
-        {
-            var b = new SkinnedBuilder();
-            for (int i = 0; i < 6; i++)
-            {
-                float x = (i - 2.5f) / 2.5f * 0.035f * k;
-                float len = (i == 1 || i == 4 ? 0.035f : 0.02f) * k;
-                Vector3 root = at + new Vector3(x, 0f, -Mathf.Abs(x) * 0.6f);
-                b.Cone(root, root + new Vector3(0f, len * dir, 0.004f * k), 0.004f * k, 0);
-            }
-            var go = new GameObject(name) { layer = Layers.Entities };
-            go.transform.SetParent(bone, false);
-            go.AddComponent<MeshFilter>().sharedMesh = b.ToStaticMesh(name);
-            go.AddComponent<MeshRenderer>().sharedMaterial = fangMat;
-        }
-
+        // Until it's nearly whole it's only a black smear: its wet skin, flattened, would glint like glass.
         protected override void ShowDetails(bool show)
         {
-            foreach (var r in renderers)
-                if (r != null && (r.sharedMaterial == fangMat || r.sharedMaterial == throatMat)) r.enabled = show;
+            if (whole == show) return;
+            whole = show;
+            rig.SetMaterials(show ? bodyMat : ScourBody.Shade, ScourBody.Shade);
         }
 
         protected override void OnDestroy()
         {
             base.OnDestroy();
-            foreach (var m in new[] { bodyMat, throatMat, fangMat }) if (m != null) Destroy(m);
-            if (rig?.Renderer != null) Destroy(rig.Renderer.sharedMesh);
-            foreach (var mf in GetComponentsInChildren<MeshFilter>()) if (mf.sharedMesh != null && mf.sharedMesh.name.EndsWith("Fangs")) Destroy(mf.sharedMesh);
+            if (throatMat != null) Destroy(throatMat);
         }
 
         public override void SetPose(ScourPose next, int side, bool snap, float rate = 4f)
@@ -102,6 +103,8 @@ namespace Game.Entities
         protected override void OnVisibilityChanged(bool visible)
         {
             if (visible) lastPosition = transform.position;
+            throatLight.enabled = visible && mouth > 0.01f;
+            ShowDetails(true);
         }
 
         protected override void Animate(float dt, float open)
@@ -110,34 +113,74 @@ namespace Game.Entities
             UpdateTwitch(dt);
             UpdateLegs(dt);
             ApplyPose();
-            rig.Jaw.localRotation = Quaternion.Euler(Mathf.Lerp(0f, 40f, Mathf.Min(open, 1f)) + Mathf.Max(0f, open - 1f) * 25f, 0f, 0f);
-            RuntimeMaterials.SetGlow(throatMat, GlareColor * s.throatGlow * Mathf.Clamp01(open));
+            PoseHead(open);
+            UpdateDetail();
         }
 
         void ApplyPose()
         {
-            rig.Root.localPosition = Vector3.down * pose.Drop * rig.Scale;
+            rig.Root.localPosition = Vector3.down * pose.Drop * s.height / 2.4f;
             rig.Hips.localRotation = Quaternion.Euler(pose.Hips);
             rig.SpineLow.localRotation = Quaternion.Euler(pose.Spine * 0.5f);
-            rig.SpineMid.localRotation = Quaternion.Euler(pose.Spine * 0.5f);
+            rig.SpineMid.localRotation = Quaternion.Euler(pose.Spine * 0.5f + new Vector3(lean, 0f, 0f));
             rig.Chest.localRotation = Quaternion.Euler(pose.Chest);
             rig.Neck1.localRotation = Quaternion.Euler(pose.Neck * 0.5f);
             rig.Neck2.localRotation = Quaternion.Euler(pose.Neck * 0.5f);
             rig.Head.localRotation = Quaternion.Euler(pose.Head + twitchHead);
-            rig.Shoulder[0].localRotation = Quaternion.Euler(pose.ShoulderL);
-            rig.Shoulder[1].localRotation = Quaternion.Euler(pose.ShoulderR);
-            rig.Elbow[0].localRotation = Quaternion.Euler(pose.ElbowL);
-            rig.Elbow[1].localRotation = Quaternion.Euler(pose.ElbowR);
-            for (int i = 0; i < 2; i++)
-            for (int f = 0; f < ScourRig.Fingers; f++)
-            for (int j = 0; j < ScourRig.FingerJoints; j++)
-                rig.Finger[i, f, j].localRotation = Quaternion.Euler(-(8f + pose.Curl * 38f) - twitchFingers.x * (f + 1) * 0.3f, 0f, (f - 1.5f) * 4f * (1f - pose.Curl));
-            foreach (var e in rig.ExtraShoulders) e.localRotation = Quaternion.Euler(pose.Extra);
+            PoseArm(rig.Arms[0], pose.ShoulderL, pose.ElbowL, pose.WristL);
+            PoseArm(rig.Arms[1], pose.ShoulderR, pose.ElbowR, pose.WristR);
+            foreach (var arm in rig.ExtraArms) PoseArm(arm, pose.Extra + arm.Splay * (1f - pose.Tuck), Vector3.zero, Vector3.zero);
             for (int i = 0; i < 2; i++)
             {
-                rig.Thigh[i].localRotation = Quaternion.Euler(legSwing.x + (i == 0 ? legSwing.z : -legSwing.z), 0f, (i == 0 ? -1f : 1f) * 2f);
+                rig.Thigh[i].localRotation = Quaternion.Euler(legSwing.x + (i == 0 ? legSwing.z : -legSwing.z), 0f, 0f);
                 rig.Knee[i].localRotation = Quaternion.Euler(legSwing.x * 0.7f + 4f, 0f, 0f);
             }
+        }
+
+        void PoseArm(ScourRig.Arm arm, Vector3 shoulder, Vector3 elbow, Vector3 wrist)
+        {
+            arm.Shoulder.localRotation = Quaternion.Euler(shoulder);
+            arm.Elbow.localRotation = Quaternion.Euler(elbow);
+            arm.Wrist.localRotation = Quaternion.Euler(wrist);
+            arm.Drips.rotation = rig.Root.rotation; // (wet strands: hanging straight down, however it holds its arms)
+            float curl = Mathf.Lerp(-10f, 36f, pose.Curl);
+            for (int f = 0; f < ScourBody.Fingers; f++)
+            {
+                var bend = Quaternion.Euler(curl + twitchFingers.x * (f + 1) * 0.2f, 0f, 0f);
+                arm.Finger[f, 0].localRotation = arm.FingerTurn * bend;
+                for (int j = 1; j < ScourBody.FingerJoints; j++) arm.Finger[f, j].localRotation = bend;
+            }
+        }
+
+        // How far its head is open: 0 stitched shut, 1 split wide, up to 1.6 gaping. The halves fall away to either
+        // side and swing open at the front, the teeth sliding out along their edges, threads stretching between.
+        void PoseHead(float open)
+        {
+            float some = Mathf.Clamp01(open);
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                rig.HeadHalf[i].localPosition = new Vector3(side * 0.012f, -0.03f, 0f) * some;
+                rig.HeadHalf[i].localRotation = Quaternion.Euler(0f, side * 16f * open, -side * 25f * open);
+                rig.Teeth[i].localScale = new Vector3(Mathf.Lerp(0.2f, 1f, open), 1f, 1f);
+            }
+            rig.Threads.localScale = new Vector3(Mathf.Max(open, 0.001f), 1f, 1f);
+            rig.Tongue.localScale = Vector3.one * Mathf.Clamp(open * 3f, 0.001f, 1f); // (drawn back in while it's shut)
+            throat.localScale = new Vector3(0.06f, 0.1f, 0.05f) * Mathf.Max(some, 0.001f);
+            throatLight.enabled = some > 0.01f;
+            throatLight.intensity = s.mouthGlare * 0.1f * open;
+            RuntimeMaterials.SetGlow(throatMat, GlareColor * s.throatGlow * some);
+        }
+
+        void UpdateDetail()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            float reach = near ? DetailDistance + 1f : DetailDistance; // (not flickering between the two at the edge)
+            bool wanted = (cam.transform.position - transform.position).sqrMagnitude < reach * reach;
+            if (wanted == near) return;
+            near = wanted;
+            rig.SetDetail(near);
         }
 
         // The legs hang loose: they trail behind when it moves and sway a little when it doesn't.

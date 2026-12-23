@@ -71,3 +71,6 @@
 # Baked lighting and other binary Unity data
 LightingData.asset filter=lfs diff=lfs merge=lfs -text
 *.bytes filter=lfs diff=lfs merge=lfs -text
+
+# The scour's baked sculpt (Tools/ScourSculpt): small, so in git itself rather than LFS
+Assets/Game/Entities/Resources/ScourBody.bytes -filter -diff -merge -text
