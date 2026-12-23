@@ -80,6 +80,20 @@ namespace Game.Entities
             return p;
         }
 
+        /// <summary>Nobody in it: sagging at the waist, head lolled over, arms hanging. (Not a pose it holds: it goes slack into it.)</summary>
+        public static PoseShape Limp => new PoseShape
+        {
+            Spine = new Vector3(16f, 0f, 3f),
+            Chest = new Vector3(14f, 0f, 4f),
+            Neck = new Vector3(34f, 0f, 8f),
+            Head = new Vector3(22f, 0f, 22f),
+            ShoulderL = new Vector3(-14f, 0f, 2f),
+            ShoulderR = new Vector3(-16f, 0f, -2f),
+            Curl = 0.5f,
+            Extra = new Vector3(-8f, 0f, 0f),
+            Tuck = 0.7f,
+        };
+
         // Peeking round the left or right side of a trunk just ahead of it, from right behind it (worked out against
         // a trunk 0.32 m in radius: the head ends up about 0.15 m past its edge, tilted, looking round at you, that
         // side's fingers curled round the bark below it, and the other arm, the extra arms and the body all stay

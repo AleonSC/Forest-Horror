@@ -259,54 +259,49 @@ namespace Game.Entities
             }
         }
 
-        /// <summary>
-        /// Points on the body's surface as it stands right now, in the world (for it coming apart): spread evenly
-        /// over its skinned and plain meshes, however finely each part of them is made.
-        /// </summary>
-        public Vector3[] SamplePoints(int count)
+        /// <summary>One mesh of its body, frozen as it stands (yours to destroy), and what it's made of.</summary>
+        public struct Shape
         {
-            var corners = new System.Collections.Generic.List<Vector3>(); // (three to a triangle)
-            var areas = new System.Collections.Generic.List<float>();     // (running total)
-            float area = 0f;
-            var baked = new Mesh();
+            public Mesh Mesh;
+            public Matrix4x4 ToWorld;
+            public Material[] Materials;
+        }
+
+        /// <summary>
+        /// Its body as it stands right now, for its skin to drop: every skinned and plain mesh of it, but not its
+        /// eyes, its throat or the glows round them.
+        /// </summary>
+        public System.Collections.Generic.List<Shape> TakeShape()
+        {
+            var shape = new System.Collections.Generic.List<Shape>();
             foreach (var r in renderers)
             {
                 if (r == null || !r.enabled || r.gameObject.layer == Layers.Effects) continue; // (not the glows)
-                if (r.sharedMaterial == eyeMat) continue; // (nor the eyes: they get their own lingering glow)
+                if (r.sharedMaterial == eyeMat || !IsSkin(r)) continue;
                 Mesh mesh = null;
                 if (r is SkinnedMeshRenderer skinned)
                 {
-                    skinned.BakeMesh(baked, true); // (in its own space, so toWorld does all of it)
-                    mesh = baked;
+                    mesh = new Mesh { name = "Scour skin", indexFormat = skinned.sharedMesh != null ? skinned.sharedMesh.indexFormat : UnityEngine.Rendering.IndexFormat.UInt16 };
+                    skinned.BakeMesh(mesh, true); // (in its own space, so ToWorld does all of it)
                 }
-                else if (r.TryGetComponent<MeshFilter>(out var mf)) mesh = mf.sharedMesh;
+                else if (r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null && mf.sharedMesh.isReadable) mesh = Instantiate(mf.sharedMesh);
                 if (mesh == null) continue;
-                Matrix4x4 toWorld = r.transform.localToWorldMatrix;
-                var vertices = mesh.vertices;
-                for (int i = 0; i < vertices.Length; i++) vertices[i] = toWorld.MultiplyPoint3x4(vertices[i]);
-                var triangles = mesh.triangles;
-                for (int i = 0; i < triangles.Length; i += 3)
-                {
-                    Vector3 a = vertices[triangles[i]], b = vertices[triangles[i + 1]], c = vertices[triangles[i + 2]];
-                    area += Vector3.Cross(b - a, c - a).magnitude;
-                    corners.Add(a);
-                    corners.Add(b);
-                    corners.Add(c);
-                    areas.Add(area);
-                }
+                shape.Add(new Shape { Mesh = mesh, ToWorld = r.transform.localToWorldMatrix, Materials = r.sharedMaterials });
             }
-            Destroy(baked);
-            var picked = new Vector3[areas.Count > 0 ? count : 0];
-            for (int i = 0; i < picked.Length; i++)
-            {
-                int at = areas.BinarySearch(Random.value * area);
-                at = Mathf.Min(at < 0 ? ~at : at, areas.Count - 1) * 3;
-                float u = Random.value, v = Random.value;
-                if (u + v > 1f) { u = 1f - u; v = 1f - v; }
-                picked[i] = corners[at] + (corners[at + 1] - corners[at]) * u + (corners[at + 2] - corners[at]) * v;
-            }
-            return picked;
+            return shape;
         }
+
+        /// <summary>Is this part of its skin (not something lit inside it)?</summary>
+        protected virtual bool IsSkin(Renderer r) => true;
+
+        /// <summary>One of its eyes (the first), in the world.</summary>
+        public Vector3 AnEye => eyes.Length > 0 && eyes[0] != null ? eyes[0].position : EyePoint;
+
+        /// <summary>
+        /// How far the life has gone out of it: 0 none, 1 hanging limp, its head lolling open and dark. (Set each
+        /// frame, or before a <see cref="Step"/> while it's frozen.)
+        /// </summary>
+        public float Slack { get; set; }
 
         /// <summary>Turn to face a point (yaw only).</summary>
         public void Face(Vector3 point)
@@ -355,7 +350,7 @@ namespace Game.Entities
             if (glare != null)
             {
                 glare.enabled = open > 0.01f;
-                glare.intensity = s.mouthGlare * open;
+                glare.intensity = s.mouthGlare * open * (1f - Slack);
                 glare.range = s.mouthGlareRange;
                 glare.spotAngle = 55f;
             }

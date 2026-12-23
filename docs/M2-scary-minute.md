@@ -33,8 +33,8 @@ until it is.
   - **Get near it in the dark** (within 14 m, the light not on it) and it grows and comes for you, with a pounding beat.
   - **Face it down**: hold your beam on it (anywhere on its body) within 14 m. The crescendo builds, faster the
     closer you are: its eyes turn blue and it shudders harder and harder. Let the beam slip off for a moment and the
-    build holds; leave it off for longer and it drains away. At the peak it comes apart into dark motes that scatter
-    on the wind, its eyes hanging in the air a moment. That costs 10% battery. It's back 7-12 s later.
+    build holds; leave it off for longer and it drains away. At the peak the life goes out of it and its empty
+    skin drops in a heap; then wet footprints walk from it to your feet (harmless). That costs 10% battery. It's back 7-12 s later.
   - **Flash the light on and off at it 4 times quickly** and it shrieks and charges your face, then vanishes.
     It comes back sooner and angrier.
   - **Taken**: you're held, it walks up to you and grabs you, lifts you up to its eyes and stares, while the

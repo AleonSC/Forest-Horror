@@ -12,7 +12,7 @@ namespace Game.Entities
     /// <summary>
     /// The main threat (section 6.7). It appears 22-32 m off, ahead of you. It creeps closer whenever you look
     /// away. Near you in the dark it grows and comes for you. Walk at it with the beam on it and you face it
-    /// down: it's drawn back through a hole in the air. Flash the light at it and it charges. Reach you and it
+    /// down: the life goes out of it and only its skin is left. Flash the light at it and it charges. Reach you and it
     /// takes you. It never enters a safe light. (The take sequence is in Scour.Take.cs.)
     /// </summary>
     public sealed partial class Scour : MonoBehaviour, IThreat
@@ -111,7 +111,7 @@ namespace Game.Entities
             }
 
             // Caught in a light that fills the ground round it (a lamp, a torch, the car's headlights, a flare): it
-            // comes apart, as it does when you face it down, and it's gone.
+            // goes, as it does when you face it down, leaving only its skin.
             if ((State == ScourState.Stalking || State == ScourState.FacedDown || State == ScourState.Charging || State == ScourState.Appearing)
                 && Services.TryGet<SafeZones>(out var lights) && lights.Contains(transform.position))
             {
@@ -140,7 +140,11 @@ namespace Game.Entities
 
         void SetState(ScourState next, string note = null)
         {
-            if (next != ScourState.FacedDown && body != null) body.Frozen = false; // (its frames flowing again)
+            if (next != ScourState.FacedDown && body != null)
+            {
+                body.Frozen = false; // (its frames flowing again)
+                if (next != ScourState.Retreating) body.Slack = 0f;
+            }
             State = next;
             timer = 0f;
             if (Services.TryGet<EventBus>(out var events)) events.Publish(new EntityStateChanged(EntityKind.Scour, id, note ?? next.ToString()));
@@ -577,12 +581,12 @@ namespace Game.Entities
 
             float c = faceDown;
             float e = c * c; // slow build, violent finish
-            body.SetMouth(Mathf.Lerp(0.7f, 1.5f, e)); // stretching wider and wider
+            body.SetMouth(Mathf.Lerp(0.7f, 1f, e)); // its head falling open
             blue = Mathf.SmoothStep(0f, 1f, c);
             if (s.frameSkip)
             {
                 // It skips, like a video dropping frames: held dead still, then all at once in a new shape, a
-                // little nearer, its head at a new angle, its mouth wider; the holds shortening as it builds, till it
+                // little nearer, its head at a new angle, more of the life gone out of it; the holds shortening as it builds, till it
                 // hardly holds at all.
                 body.Frozen = true;
                 nextSkip -= dt;
@@ -595,7 +599,8 @@ namespace Game.Entities
             else
             {
                 body.Frozen = false;
-                body.Shudder(Mathf.Lerp(s.vibration, s.crescendoVibration, e), e);
+                body.Slack = Limpness(c);
+                body.Shudder(Mathf.Lerp(s.vibration, s.crescendoVibration, e));
                 body.SetEyes(Mathf.Lerp(1.6f, 3f, c), Mathf.Lerp(s.endEyeGlow, s.spawnEyeGlow * 0.5f, e), blue, 0f, s.eyeLight * (1f + 0.6f * blue), s.eyeLightRange);
                 player.AddShake(s.faceDownShake * e);
             }
@@ -607,6 +612,9 @@ namespace Game.Entities
             player.SlowThisFrame(Mathf.Lerp(s.faceDownSlow, s.faceDownSlowNear, closeness));
             if (c >= 1f) Dispel();
         }
+
+        // The longer the light holds it, the less there is in it: going limp, its throat going dark.
+        static float Limpness(float c) => 0.8f * Mathf.SmoothStep(0f, 1f, c);
 
         float nextSkip;
         static readonly ScourPose[] SkipPoses = { ScourPose.HeadTilt, ScourPose.HangingHead, ScourPose.Reach, ScourPose.ArmsUp, ScourPose.Crouch, ScourPose.Lunge, ScourPose.Neutral };
@@ -627,42 +635,57 @@ namespace Game.Entities
                 MoveTo(transform.position + to.normalized * Mathf.Min(room, s.skipStep * Random.Range(0.5f, 1.5f)));
             }
             // A twitch of its whole body off true, held till the next.
-            body.Shudder(Mathf.Lerp(0.01f, s.crescendoVibration * 0.6f, e), e);
+            body.Slack = Limpness(c);
+            body.Shudder(Mathf.Lerp(0.01f, s.crescendoVibration * 0.6f, e));
             body.SetEyes(Mathf.Lerp(1.6f, 3f, c), Mathf.Lerp(s.endEyeGlow, s.spawnEyeGlow * 0.5f, e), blue, 0f, s.eyeLight * (1f + 0.6f * blue), s.eyeLightRange);
             body.Step();
             Play(Sound.Click, Mathf.Lerp(0.25f, 0.6f, c), Random.Range(0.5f, 0.75f), 12f); // (a wet tick with each)
         }
 
-        // Driven off: it comes apart into dark motes that scatter on the wind. The light pays for it.
+        // Driven off: the last of the life goes out of it and only its skin is left. The light pays for it.
         void Dispel()
         {
             if (player.Flashlight != null) player.Flashlight.Battery.Spend(s.dismissCost);
-            body.ShutMouth();
-            Play(Sound.Disperse, 0.8f, Random.Range(0.92f, 1.05f), 35f);
             drivenOff = true;
-            SetState(ScourState.Retreating, "driven off");
+            leavesEye = Random.value < s.leftEyeChance;
+            GoSlack("driven off");
         }
 
-        // Burned off by a light all round it (no cost to your flashlight): the same coming apart.
+        // Burned off by a light all round it (no cost to your flashlight): the same, but nothing walks out of it.
         void BurnAway()
         {
-            body.ShutMouth();
-            Play(Sound.Disperse, 0.8f, 1.1f, 35f);
             Play(Sound.Portal, 0.25f, 1.3f, 30f);
-            drivenOff = false;
-            SetState(ScourState.Retreating, "burned off by the light");
+            drivenOff = leavesEye = false;
+            GoSlack("burned off by the light");
         }
 
-        // A last shudder, then it bursts apart (the motes carry on by themselves) and it's gone.
+        bool leavesEye;
+        float slackFrom;
+
+        void GoSlack(string note)
+        {
+            Play(Sound.SkinTear, 0.8f, Random.Range(0.92f, 1.05f), 35f);
+            slackFrom = body.Slack;
+            SetState(ScourState.Retreating, note);
+        }
+
+        // It hangs limp, its head lolling open, dark inside, its eyes going out (unless one's staying). Then its
+        // empty skin drops, and it's gone.
         void UpdateRetreating()
         {
-            const float last = 0.25f;
+            const float last = 0.35f;
             timer += Time.deltaTime;
-            body.Shudder(s.crescendoVibration * (1f - timer / last), 1f - timer / last);
+            float t = Mathf.Clamp01(timer / last);
+            body.Slack = Mathf.Lerp(slackFrom, 1f, Mathf.SmoothStep(0f, 1f, t));
+            body.SetMouth(0.95f);
+            body.Shudder(0f);
+            float glow = drivenOff ? s.spawnEyeGlow * 0.5f : s.endEyeGlow;
+            float left = leavesEye ? 1f : (1f - t) * (1f - t);
+            body.SetEyes(1f, glow * left, blue * (1f - t), 0f, s.eyeLight * left, s.eyeLightRange);
             if (timer < last) return;
-            ScourMotes.Burst(body, s.scatterTime, blue);
-            if (drivenOff && Random.value < s.leftEyeChance) ScourEyeball.Spawn(body.EyePoint, s.leftEyeTime, s.leftEyeDistance);
-            drivenOff = false;
+            ScourSkin.Leave(body, s.height, s.skinLies, drivenOff && s.skinWalks);
+            if (leavesEye) ScourEyeball.Spawn(body.AnEye, s.leftEyeTime, s.leftEyeDistance);
+            drivenOff = leavesEye = false;
             Hide(Random.Range(s.minReturnDelay, s.maxReturnDelay));
         }
 

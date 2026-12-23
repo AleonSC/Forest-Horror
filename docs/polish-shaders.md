@@ -1720,3 +1720,20 @@ skin, one shoulder hitched up, its head stitched shut from crown to chin.
   (`ScourBody`). Watch the frame time (F9) with several close at once.
 - **To change the shape:** edit `Tools/ScourSculpt/sculpt.cpp`, then run `bake.py` (about 20 s). It writes
   `Assets/Game/Entities/Resources/ScourBody.bytes`.
+
+## Driven off, only its skin is left
+
+Facing a scour down no longer bursts it into motes (`ScourMotes` is gone).
+- **Going limp:** it still skips frames as your light holds it, but each jump leaves less in it: sagging, its head
+  lolling open, its throat going dark (`ScourLook.Slack`, `PoseShape.Limp`).
+- **The skin drops:** its eyes go out, the skin hangs flat for half a second, then falls in a wet heap
+  (`ScourSkin`; `SkinFold` is the shape of the fall). It lies there for **skinLies** (15 s), then sinks into the
+  ground. At most 4 lie about at once. This works for your own scour model too, if its plain meshes are readable.
+- **It walks to you:** wet footprints come from the skin to your feet, then something breathes behind you
+  (`ScourSteps`). It's harmless, and won't step into a safe light. **skinWalks** turns it off.
+- **Burned off by a light** (a lamp, a torch, a flare on the ground): the skin drops, but nothing walks out of it.
+- **The eye left behind** (still **leftEyeChance**, 30%): only then does an eye stay. The skin falls away from round
+  it and it hangs there, red, and blinks. Then it comes right up to your face, swelling to its full size, stares,
+  and backs off to follow you as before. It no longer gathers out of motes.
+- **Sounds:** `SkinTear`, `SkinDrop` and `SkinStep` (swap in your own in `AudioConfig` > Sound Overrides).
+- **Settings:** `ScourConfig` > Facing it down.

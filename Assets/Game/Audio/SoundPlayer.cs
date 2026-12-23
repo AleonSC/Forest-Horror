@@ -191,6 +191,9 @@ namespace Game.Audio
             Add(Sound.Puddle2, SoundSynth.WaterStep(89, false));
             Add(Sound.Puddle3, SoundSynth.WaterStep(90, false));
             Add(Sound.Puddle4, SoundSynth.WaterStep(91, false));
+            Add(Sound.SkinTear, SoundSynth.SkinTear(92));
+            Add(Sound.SkinDrop, SoundSynth.SkinDrop(93));
+            Add(Sound.SkinStep, SoundSynth.SkinStep(94));
         }
 
         void Add(Sound sound, float[] samples)

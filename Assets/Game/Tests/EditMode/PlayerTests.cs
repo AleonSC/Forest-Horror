@@ -145,7 +145,7 @@ namespace Game.Tests
             var sounds = new[]
             {
                 SoundSynth.Creep(1), SoundSynth.Appear(1), SoundSynth.Pound(1), SoundSynth.Crescendo(1), SoundSynth.Portal(1),
-                SoundSynth.Shriek(1), SoundSynth.Moan(1), SoundSynth.Heartbeat(1), SoundSynth.Breath(1), SoundSynth.Click(1), SoundSynth.LampOn(1),
+                SoundSynth.Shriek(1), SoundSynth.Moan(1), SoundSynth.Heartbeat(1), SoundSynth.Breath(1), SoundSynth.SkinTear(1), SoundSynth.SkinDrop(1), SoundSynth.SkinStep(1), SoundSynth.Click(1), SoundSynth.LampOn(1),
             };
             foreach (var s in sounds)
             {

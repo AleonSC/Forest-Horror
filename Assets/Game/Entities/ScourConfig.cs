@@ -98,8 +98,10 @@ namespace Game.Entities
         [Range(0f, 1f), Tooltip("Each lamp lit makes the crescendo this much quicker (0.15 = 15%).")]
         public float crescendoSpeedupPerLamp = 0.15f;
         [Range(0.1f, 5f)] public float minCrescendoTime = 0.8f;
-        [Range(0.3f, 8f), Tooltip("Driven off, it comes apart into dark motes that scatter on the wind for this long.")]
-        public float scatterTime = 2.2f;
+        [Range(0f, 120f), Tooltip("Driven off, only its skin is left: it drops in a heap, and lies there this many seconds before it sinks into the ground.")]
+        public float skinLies = 15f;
+        [Tooltip("What was wearing the skin then walks to you: wet footprints, stopping at your feet. (Harmless. Not when a lamp or a flare burned it off.)")]
+        public bool skinWalks = true;
         [Range(0f, 1f), Tooltip("Share of the battery it costs to drive one off.")]
         public float dismissCost = 0.1f;
         [Range(0.1f, 1f), Tooltip("While you hold one in your light you move at this share of your speed, whichever way you go (it never stops you): so with others behind you, choose when to face one down.")]
@@ -137,7 +139,7 @@ namespace Game.Entities
         public float snapVolume = 1f;
 
         [Header("The eye left behind")]
-        [Range(0f, 1f), Tooltip("Chance that one you drive off leaves an eye behind, floating after you and watching.")]
+        [Range(0f, 1f), Tooltip("Chance that one you drive off leaves an eye behind: its skin drops away and the eye stays where it was, then comes right up to you, and follows you, watching.")]
         public float leftEyeChance = 0.3f;
         [Range(5f, 120f), Tooltip("Seconds it watches you before it glows and flies off into the sky to the giant.")]
         public float leftEyeTime = 30f;

@@ -8,11 +8,10 @@ using UnityEngine.Rendering.HighDefinition;
 namespace Game.Entities
 {
     /// <summary>
-    /// What a scour sometimes leaves when you drive it off: one of its eyes, a wet, veined ball trailing a strand
-    /// of nerve, hanging in the air. It arrives out of the motes the scour came apart into: they swirl back in to
-    /// a point and the eye condenses out of them, lids shut, swells to its size with a shudder, its strand
-    /// unfurling, and then the lids snap open with a wet click and a flash of red, the pupil a slit that widens
-    /// as it finds you. It drifts after you at a distance, about head height, bobbing a little, and
+    /// What a scour sometimes leaves when you drive it off: one of its eyes. Its skin drops away and the eye stays
+    /// where it was, hanging in the air, still red, still on you. It blinks. Then it comes right up to your face,
+    /// swelling to a wet, veined ball as big as a fist, a strand of nerve unfurling behind it, and stares. Then it
+    /// backs off and drifts after you at a distance, about head height, bobbing a little, and
     /// never stops looking at you, turning with your every move (with small darting flicks, as eyes do). It
     /// can't hurt you. Shine your light on it and it blinks, its lids snapping shut over it, again and again while
     /// the beam stays on it, squinting between (and now and then it blinks by itself). After a while (ScourConfig
@@ -26,12 +25,16 @@ namespace Game.Entities
         const float Height = 2.1f;          // how high over the ground it floats
         const float KindleTime = 2.2f;      // glowing up before it flies
         const float FlyTime = 7f;
-        const float Arrive = 2.1f;          // its entrance (see Arrival)
-        const float OpenAt = 0.72f;         // (share of the entrance when its lids snap open)
-        const int MoteCount = 46;
+        const float HangTime = 2.3f;        // staying where it was as the skin drops away (see Arrival)
+        const float BlinkAfter = 1.6f;
+        const float ComeTime = 2.4f;        // coming to you
+        const float StareTime = 0.9f;       // in your face
+        const float Arrive = HangTime + ComeTime + StareTime;
+        const float FaceDistance = 0.95f;   // how near your face it comes
+        const float Speck = 0.26f;          // its size in the scour's head, as a share of its own
 
         static int alive;
-        static Material sclera, pupil, nerve, lidSkin, moteBlack;
+        static Material sclera, pupil, nerve, lidSkin;
         static Mesh lidMesh;
         const float LidUpOpen = -82f, LidDownOpen = 62f; // (degrees about the eye's side axis: drawn back over the ball)
         static Texture2D veins;
@@ -50,11 +53,8 @@ namespace Game.Entities
         bool wasLit;
         Transform ball, pupilPart;
         Vector3 pupilSize;
-        Transform[] motes;
-        Vector3[] moteFrom;
-        float[] moteSpin, moteSize;
-        Light flash;
-        bool snapped;
+        Vector3 hungAt;
+        bool blinked, blocked;
         Material irisGlow;
         MeshRenderer halo;
         Light glow;
@@ -70,6 +70,7 @@ namespace Game.Entities
             if (Services.TryGet<GameRoot>(out var root)) go.transform.SetParent(root.transform, true);
             go.transform.position = at;
             var eye = go.AddComponent<ScourEyeball>();
+            eye.hungAt = at;
             eye.watchTime = watchSeconds;
             eye.keep = distance;
         }
@@ -111,33 +112,11 @@ namespace Game.Entities
             angle = Random.Range(0f, Mathf.PI * 2f);
             angleDrift = Random.Range(0.08f, 0.16f) * (Random.value < 0.5f ? -1f : 1f);
 
-            // The motes it gathers out of.
-            if (moteBlack == null) moteBlack = RuntimeMaterials.Unlit("Eye motes", Color.black, true);
-            motes = new Transform[MoteCount];
-            moteFrom = new Vector3[MoteCount];
-            moteSpin = new float[MoteCount];
-            moteSize = new float[MoteCount];
-            for (int i = 0; i < MoteCount; i++)
-            {
-                var m = Part(PrimitiveType.Cube, transform, Vector3.zero, Vector3.one, moteBlack);
-                m.layer = Layers.Effects;
-                m.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                motes[i] = m.transform;
-                float a = Random.Range(0f, Mathf.PI * 2f);
-                moteFrom[i] = new Vector3(Mathf.Cos(a), Random.Range(-0.8f, 0.8f), Mathf.Sin(a)) * Random.Range(0.5f, 1.3f);
-                moteSpin[i] = Random.Range(2.5f, 6f) * (Random.value < 0.5f ? -1f : 1f);
-                moteSize[i] = Random.Range(0.02f, 0.05f);
-            }
             ball.localScale = Vector3.zero;
-            // (Nothing shows until its first Update poses it: made mid-frame, it's drawn once as it is, and every
-            // mote was a metre-wide black cube and the strand two-metre cylinders, all at the spot: a flicker of
-            // something big and dark as the eye began.)
-            foreach (var m in motes) m.localScale = Vector3.zero;
+            // (Nothing shows until its first Update poses it: made mid-frame, it's drawn once as it is, and the
+            // strand would be two-metre cylinders at the spot: a flicker of something big and dark.)
             foreach (var p in strand) p.localScale = Vector3.zero;
         }
-
-        // A wet gathering as it starts to form.
-        void Start() => Play(Sound.Creep, 0.6f, 0.55f, 18f);
 
         void OnDestroy()
         {
@@ -167,12 +146,10 @@ namespace Game.Entities
 
             if (age < Arrive)
             {
-                Arrival(head, age / Arrive, dt);
-                Strand(dt, Mathf.Clamp01((age / Arrive - 0.35f) / 0.5f));
+                Arrival(head, dt);
                 return;
             }
             float t = age - Arrive;
-            if (motes != null) ClearMotes();
             if (t < watchTime) Follow(head, dt);
             else if (t < watchTime + KindleTime) Kindle(head, (t - watchTime) / KindleTime);
             else if (t < watchTime + KindleTime + FlyTime) Fly(dt, (t - watchTime - KindleTime) / FlyTime);
@@ -183,73 +160,33 @@ namespace Game.Entities
             }
             Lids(dt, t < watchTime && PlayerSense.InBeam(player, ball.position, 1f));
             Strand(dt, 1f);
-            if (flash != null)
-            {
-                flash.intensity = Mathf.MoveTowards(flash.intensity, 0f, dt * 6f);
-                if (flash.intensity <= 0f) { Destroy(flash.gameObject); flash = null; }
-            }
         }
 
-        // Its entrance (u from 0 to 1): the motes swirl in and the eye condenses out of them, lids shut, a dim red
-        // pulse in it; it swells to its size, overshooting, shuddering; then the lids snap open (a click, a flash
-        // of red), the pupil a slit widening as it finds you.
-        void Arrival(Vector3 head, float u, float dt)
+        // Its entrance: hanging just where it was in the scour's head while the skin falls away round it, a red
+        // speck, still on you; a blink; then it comes to your face, swelling, its red dying as you see what it is.
+        void Arrival(Vector3 head, float dt)
         {
-            // The motes: spiralling in, faster as they close, shrinking into it.
-            float gather = Mathf.Clamp01(u / 0.55f);
-            float g = gather * gather * (3f - 2f * gather);
-            if (motes != null)
-                for (int i = 0; i < motes.Length; i++)
-                {
-                    float r = 1f - g;
-                    float spin = moteSpin[i] * (gather + gather * gather * 2f);
-                    Vector3 from = moteFrom[i];
-                    Vector3 p = new Vector3(from.x * Mathf.Cos(spin) - from.z * Mathf.Sin(spin), from.y, from.x * Mathf.Sin(spin) + from.z * Mathf.Cos(spin)) * r;
-                    motes[i].localPosition = p;
-                    motes[i].localRotation = Quaternion.Euler(spin * 90f, spin * 57f, 0f);
-                    motes[i].localScale = Vector3.one * moteSize[i] * (r > 0.02f ? Mathf.Lerp(0.3f, 1f, r) : 0f);
-                }
-            // The eye: a speck as they gather, swelling with an overshoot, shuddering.
-            float form = Mathf.Clamp01((u - 0.3f) / 0.4f);
-            float swell = form < 1f ? Mathf.Sin(form * Mathf.PI * 0.5f) * (1f + 0.25f * Mathf.Sin(form * Mathf.PI)) : 1f;
-            ball.localScale = Vector3.one * Mathf.Max(0.05f * g, swell);
-            ball.localPosition = Random.insideUnitSphere * 0.01f * (1f - Mathf.Clamp01((u - OpenAt) / 0.25f));
+            float come = Mathf.SmoothStep(0f, 1f, (age - HangTime) / ComeTime);
+            Vector3 hang = hungAt + Vector3.up * 0.03f * Mathf.Sin(age * 1.7f);
+            Vector3 back = hungAt - head;
+            back.y = 0f;
+            Vector3 face = head + (back.sqrMagnitude > 0.01f ? back.normalized : Vector3.forward) * FaceDistance;
+            // (A trunk's got between you: it hangs back, and just takes up following you.)
+            if (age < HangTime) blocked = Physics.Linecast(hungAt, head, Layers.Mask(Layers.Trees), QueryTriggerInteraction.Ignore);
+            Vector3 was = transform.position;
+            transform.position = blocked ? hang : Vector3.Lerp(hang, face, come);
+            if (dt > 0f) velocity = Vector3.ClampMagnitude((transform.position - was) / dt, 2f); // (carried on into Follow)
+            ball.localScale = Vector3.one * Mathf.Lerp(Speck, 1f, come);
             Watch(head, dt, 0f);
-            // Lids shut until they snap open; the pupil a slit, widening.
-            float open = Mathf.Clamp01((u - OpenAt) / 0.06f);
-            float e = 1f - open;
-            upperLid.localRotation = Quaternion.Euler(Mathf.Lerp(LidUpOpen, 4f, e), 0f, 0f);
-            lowerLid.localRotation = Quaternion.Euler(Mathf.Lerp(LidDownOpen, -4f, e), 0f, 0f);
-            float widen = Mathf.Clamp01((u - OpenAt) / (1f - OpenAt));
-            pupilPart.localScale = new Vector3(pupilSize.x * Mathf.Lerp(0.15f, 1f, widen * widen), pupilSize.y * Mathf.Lerp(1.15f, 1f, widen), pupilSize.z);
-            if (!snapped && u >= OpenAt)
+            SetGlow(Mathf.Lerp(9f, 0f, Mathf.Clamp01((age - HangTime) / (ComeTime + StareTime * 0.5f))));
+            if (!blinked && age >= BlinkAfter)
             {
-                snapped = true;
-                Play(Sound.ScourSnap, 0.55f, 1.35f, 30f);
-                var go = new GameObject("Eye flash");
-                go.transform.SetParent(ball, false);
-                go.transform.localPosition = new Vector3(0f, 0f, Size * 0.8f);
-                flash = go.AddHDLight(LightType.Point).GetComponent<Light>();
-                flash.color = new Color(1f, 0.18f, 0.06f);
-                flash.range = 5f;
-                flash.shadows = LightShadows.None;
-                flash.intensity = 4f;
+                blinked = true;
+                Blink();
+                Play(Sound.ScourSnap, 0.3f, 1.35f, 30f);
             }
-            // The red in it: a dim pulse while it forms, a flash as it opens, dying to nothing.
-            float pulse = u < OpenAt ? 0.4f + 0.3f * Mathf.Sin(u * 40f) : Mathf.Lerp(9f, 0f, Mathf.Clamp01((u - OpenAt) / (1f - OpenAt)));
-            Color c = new Color(1f, 0.16f, 0.06f);
-            RuntimeMaterials.SetGlow(irisGlow, c * pulse * 0.6f * g);
-            if (halo != null) Effects.SetGlow(halo, c * pulse * 0.25f * g);
-            if (flash != null) flash.intensity = Mathf.MoveTowards(flash.intensity, 0f, dt * 5f);
-        }
-
-        void ClearMotes()
-        {
-            foreach (var m in motes) if (m != null) Destroy(m.gameObject);
-            motes = null;
-            ball.localScale = Vector3.one;
-            pupilPart.localScale = pupilSize;
-            SetGlow(0f);
+            Lids(dt, false);
+            Strand(dt, come);
         }
 
         // Drifting after you, about this far off, going slowly round you; never inside a trunk if it can help it.

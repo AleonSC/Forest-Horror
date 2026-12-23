@@ -152,7 +152,7 @@ namespace Game.UI
                 }
                 else
                 {
-                    // Lifting off and blowing away, shrinking (as a dismissed scour does).
+                    // Lifting off and blowing away, shrinking.
                     m.Vel += (wind * 260f + new Vector2(Mathf.Sin(now * 3f + i) * 60f, -40f)) * dt;
                     m.Vel *= 1f - dt * 1.2f;
                     m.From += m.Vel * dt;

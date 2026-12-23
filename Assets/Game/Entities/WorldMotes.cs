@@ -8,7 +8,7 @@ namespace Game.Entities
     /// <summary>
     /// The world coming apart round you (a scour has you): motes taken from the surfaces all round (the ground,
     /// the trunks, the branches) peel off as the dark reaches them, from the far edge inward, and lift and scatter
-    /// on the wind like a dismissed scour, shrinking away. <see cref="Sight"/> is how far the dark has come.
+    /// on the wind, shrinking away. <see cref="Sight"/> is how far the dark has come.
     /// </summary>
     public sealed class WorldMotes : MonoBehaviour
     {

@@ -143,6 +143,7 @@ namespace Game.Entities
             Vector3 v = dt > 0f ? (transform.position - lastPosition) / dt : Vector3.zero;
             lastPosition = transform.position;
             if (v.sqrMagnitude > 400f) v = Vector3.zero; // (a creep is a jump, not a run)
+            if (Slack > 0.5f && Pose != ScourPose.HangingHead) SetPose(ScourPose.HangingHead, side, false); // (going limp)
             speed = Mathf.Lerp(speed, new Vector2(v.x, v.z).magnitude, 1f - Mathf.Exp(-6f * dt));
 
             if (animator != null)

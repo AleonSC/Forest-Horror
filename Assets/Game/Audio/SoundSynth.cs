@@ -113,6 +113,78 @@ namespace Game.Audio
         }
 
         /// <summary>
+        /// The life going out of a scour (1.1 s): stitches giving one after another, quickening, wet, then the last
+        /// breath let out of it.
+        /// </summary>
+        public static float[] SkinTear(int seed)
+        {
+            var rng = new Random(seed);
+            var s = Make(1.1f);
+            var pops = new float[14];
+            float at = 0.01f;
+            for (int k = 0; k < pops.Length; k++)
+            {
+                pops[k] = at;
+                at += (0.05f - 0.0025f * k) * (0.6f + 0.8f * (float)rng.NextDouble());
+            }
+            float l1 = 0f, b1 = 0f, l2 = 0f, b2 = 0f;
+            for (int i = 0; i < s.Length; i++)
+            {
+                float t = Time(i);
+                float pop = 0f, thud = 0f;
+                for (int k = 0; k < pops.Length; k++)
+                {
+                    float p = t - pops[k];
+                    if (p < 0f || p > 0.08f) continue;
+                    pop += Decay(p, 110f);
+                    thud += (float)Math.Sin(2 * Math.PI * (120 + 6 * k) * p) * Decay(p, 60f);
+                }
+                float n = Noise(rng);
+                Band(n * pop, 900f + 900f * t, 0.35f, ref l1, ref b1);
+                Band(n, 520f - 260f * t, 0.5f, ref l2, ref b2);
+                s[i] = b1 * 1.1f + thud * 0.3f + b2 * 0.5f * Env(t - 0.3f, 0.2f, 0.78f, 0.5f);
+            }
+            return Normalize(s, 0.7f);
+        }
+
+        /// <summary>An empty skin landing in a heap (0.9 s): a heavy wet slap, then its folds settling.</summary>
+        public static float[] SkinDrop(int seed)
+        {
+            var rng = new Random(seed);
+            var s = Make(0.9f);
+            float lp = 0f, l1 = 0f, b1 = 0f;
+            for (int i = 0; i < s.Length; i++)
+            {
+                float t = Time(i);
+                float n = Noise(rng);
+                float slap = Decay(t, 16f) + 0.6f * (t > 0.09f ? Decay(t - 0.09f, 22f) : 0f) + 0.35f * (t > 0.21f ? Decay(t - 0.21f, 20f) : 0f);
+                lp += (n - lp) * (0.05f + 0.25f * Decay(t, 12f));
+                Band(n, 420f - 180f * t, 0.3f, ref l1, ref b1);
+                float thump = (float)Math.Sin(2 * Math.PI * (34f + 36f * Decay(t, 18f)) * t) * Decay(t, 9f);
+                s[i] = thump * 0.8f + lp * slap * 1.5f + b1 * 0.35f * Env(t - 0.1f, 0.05f, 0.75f, 0.6f);
+            }
+            return Normalize(s, 0.8f);
+        }
+
+        /// <summary>A bare wet foot set down in leaves (0.28 s): a soft thud, and a suck as it peels off.</summary>
+        public static float[] SkinStep(int seed)
+        {
+            var rng = new Random(seed);
+            var s = Make(0.28f);
+            float l1 = 0f, b1 = 0f, l2 = 0f, b2 = 0f;
+            for (int i = 0; i < s.Length; i++)
+            {
+                float t = Time(i);
+                float n = Noise(rng);
+                Band(n, 480f, 0.3f, ref l1, ref b1);
+                Band(n, 500f + 2600f * Math.Max(0f, t - 0.1f), 0.18f, ref l2, ref b2);
+                s[i] = (float)Math.Sin(2 * Math.PI * (48f + 40f * Decay(t, 40f)) * t) * Decay(t, 24f) * 0.8f
+                    + b1 * 0.8f * Decay(t, 26f) + b2 * 0.5f * Env(t - 0.1f, 0.05f, 0.17f, 0.08f);
+            }
+            return Normalize(s, 0.7f);
+        }
+
+        /// <summary>
         /// A scour clicking in the dark (about 3 s): a run of dry, wet clicks from deep in a throat, uneven,
         /// quickening, each with a hollow knock under it, and a faint rattle between; ringing off the trees after,
         /// a long dark tail of echo, so you can't quite tell where it came from.

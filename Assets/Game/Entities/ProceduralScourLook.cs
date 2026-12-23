@@ -18,7 +18,7 @@ namespace Game.Entities
         Transform throat;
         Light throatLight;
         Material bodyMat, throatMat;
-        PoseShape pose, target;
+        PoseShape pose, target, shown;
         float poseRate = 4f;
         Vector3 lastPosition;
         Vector3 legSwing;
@@ -78,6 +78,8 @@ namespace Game.Entities
             rig.SetMaterials(show ? bodyMat : ScourBody.Shade, ScourBody.Shade);
         }
 
+        protected override bool IsSkin(Renderer r) => r.sharedMaterial != throatMat;
+
         protected override void OnDestroy()
         {
             base.OnDestroy();
@@ -119,17 +121,18 @@ namespace Game.Entities
 
         void ApplyPose()
         {
-            rig.Root.localPosition = Vector3.down * pose.Drop * s.height / 2.4f;
-            rig.Hips.localRotation = Quaternion.Euler(pose.Hips);
-            rig.SpineLow.localRotation = Quaternion.Euler(pose.Spine * 0.5f);
-            rig.SpineMid.localRotation = Quaternion.Euler(pose.Spine * 0.5f + new Vector3(lean, 0f, 0f));
-            rig.Chest.localRotation = Quaternion.Euler(pose.Chest);
-            rig.Neck1.localRotation = Quaternion.Euler(pose.Neck * 0.5f);
-            rig.Neck2.localRotation = Quaternion.Euler(pose.Neck * 0.5f);
-            rig.Head.localRotation = Quaternion.Euler(pose.Head + twitchHead);
-            PoseArm(rig.Arms[0], pose.ShoulderL, pose.ElbowL, pose.WristL);
-            PoseArm(rig.Arms[1], pose.ShoulderR, pose.ElbowR, pose.WristR);
-            foreach (var arm in rig.ExtraArms) PoseArm(arm, pose.Extra + arm.Splay * (1f - pose.Tuck), Vector3.zero, Vector3.zero);
+            shown = PoseShape.Lerp(pose, PoseShape.Limp, Slack); // (the life going out of it)
+            rig.Root.localPosition = Vector3.down * shown.Drop * s.height / 2.4f;
+            rig.Hips.localRotation = Quaternion.Euler(shown.Hips);
+            rig.SpineLow.localRotation = Quaternion.Euler(shown.Spine * 0.5f);
+            rig.SpineMid.localRotation = Quaternion.Euler(shown.Spine * 0.5f + new Vector3(lean, 0f, 0f));
+            rig.Chest.localRotation = Quaternion.Euler(shown.Chest);
+            rig.Neck1.localRotation = Quaternion.Euler(shown.Neck * 0.5f);
+            rig.Neck2.localRotation = Quaternion.Euler(shown.Neck * 0.5f);
+            rig.Head.localRotation = Quaternion.Euler(shown.Head + twitchHead * (1f - Slack));
+            PoseArm(rig.Arms[0], shown.ShoulderL, shown.ElbowL, shown.WristL);
+            PoseArm(rig.Arms[1], shown.ShoulderR, shown.ElbowR, shown.WristR);
+            foreach (var arm in rig.ExtraArms) PoseArm(arm, shown.Extra + arm.Splay * (1f - shown.Tuck), Vector3.zero, Vector3.zero);
             for (int i = 0; i < 2; i++)
             {
                 rig.Thigh[i].localRotation = Quaternion.Euler(legSwing.x + (i == 0 ? legSwing.z : -legSwing.z), 0f, 0f);
@@ -143,7 +146,7 @@ namespace Game.Entities
             arm.Elbow.localRotation = Quaternion.Euler(elbow);
             arm.Wrist.localRotation = Quaternion.Euler(wrist);
             arm.Drips.rotation = rig.Root.rotation; // (wet strands: hanging straight down, however it holds its arms)
-            float curl = Mathf.Lerp(-10f, 36f, pose.Curl);
+            float curl = Mathf.Lerp(-10f, 36f, shown.Curl);
             for (int f = 0; f < ScourBody.Fingers; f++)
             {
                 var bend = Quaternion.Euler(curl + twitchFingers.x * (f + 1) * 0.2f, 0f, 0f);
@@ -168,8 +171,8 @@ namespace Game.Entities
             rig.Tongue.localScale = Vector3.one * Mathf.Clamp(open * 3f, 0.001f, 1f); // (drawn back in while it's shut)
             throat.localScale = new Vector3(0.06f, 0.1f, 0.05f) * Mathf.Max(some, 0.001f);
             throatLight.enabled = some > 0.01f;
-            throatLight.intensity = s.mouthGlare * 0.1f * open;
-            RuntimeMaterials.SetGlow(throatMat, GlareColor * s.throatGlow * some);
+            throatLight.intensity = s.mouthGlare * 0.1f * open * (1f - Slack);
+            RuntimeMaterials.SetGlow(throatMat, GlareColor * s.throatGlow * some * (1f - Slack));
         }
 
         void UpdateDetail()
