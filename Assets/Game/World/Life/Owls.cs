@@ -111,8 +111,9 @@ namespace Game.World
                 Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 trunk = new Vector3(tree.Matrix.m03, tree.Matrix.m13, tree.Matrix.m23);
                 float height = rng.Range(s.owlHeight.x, Mathf.Max(s.owlHeight.x, s.owlHeight.y));
+                float thick = tree.TryGetComponent(out CapsuleCollider trunkCol) ? trunkCol.radius : 0.3f * scale;
                 // Out on its own branch, a little way from the trunk, facing out along it.
-                Vector3 home = trunk + dir * (0.42f * scale + 0.25f) + Vector3.up * height;
+                Vector3 home = trunk + dir * (thick * 1.25f + 0.12f * scale + 0.25f) + Vector3.up * height;
                 var body = AnimalModels.Owl(o.transform).transform;
                 body.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(0f, rng.Range(-35f, 35f), 0f);
                 o.Branch(body, home, trunk + Vector3.up * height, dir, scale, rng);

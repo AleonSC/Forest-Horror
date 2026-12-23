@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Game.World.Build
 {
     /// <summary>
-    /// The forest's shapes, made in code: pines (drooping ragged tiers on a bare trunk), dead trees (forked bare
-    /// limbs), bushes, grass clumps, twigs, rocks and logs. Trees come in levels of detail (0 full, 1 simpler,
+    /// The forest's shapes, made in code: birches and willows, plain pines and dead trees (the look test's), bushes,
+    /// grass clumps, twigs, rocks and logs. (The forest's own trees, living and dead, are <see cref="GnarledTree"/>.) Trees come in levels of detail (0 full, 1 simpler,
     /// 2 a rough shape for far off in the fog). They read as silhouettes in fog; a tree pack can replace them.
     /// </summary>
     public static class ForestMeshes
@@ -51,96 +51,6 @@ namespace Game.World.Build
             return (trunk, needles);
         }
 
-        /// <summary>
-        /// An oak: a stout trunk forking a third of the way up into crooked, spreading limbs, each with side branches,
-        /// and a broad rounded canopy of leaf clumps at their ends: each clump a cluster of leaf cards (cut-out sprays
-        /// of oak leaves, <see cref="ForestSurfaces.OakLeaves"/>) shaded as one rounded mass (their normals point out
-        /// from the clump's middle). Far off, fewer and bigger cards. height &lt;= 0: random.
-        /// </summary>
-        public static (MeshBuilder trunk, MeshBuilder leaves) Oak(System.Random rng, float height = -1f, int lod = 0, float trunkRadius = -1f, bool roots = false)
-        {
-            var trunk = new MeshBuilder();
-            var leaves = new MeshBuilder();
-            if (height <= 0f) height = Range(rng, 11f, 16f);
-            float radius = trunkRadius > 0f ? trunkRadius : Range(rng, 0.32f, 0.5f);
-            int sides = lod == 0 ? 9 : lod == 1 ? 6 : 4;
-            float fork = height * Range(rng, 0.3f, 0.38f);
-            Vector3 lean = new Vector3(Range(rng, -0.4f, 0.4f), 0f, Range(rng, -0.4f, 0.4f));
-            Vector3 forkAt = Vector3.up * fork + lean;
-            trunk.AddTube(Vector3.down * 0.3f, forkAt, radius * 1.3f, radius * 0.95f, sides);
-            float crownTop = height, crownRadius = height * Range(rng, 0.38f, 0.48f);
-
-            var clumps = new List<(Vector3 at, float size)>();
-            // (Every limb, branch and clump is drawn at every level of detail, so the crown's the same shape near
-            // and far; only the tubes' sides and the leaf cards thin out. The cards and roots draw from their own
-            // streams.)
-            var leafRng = new System.Random(rng.Next());
-            var rootRng = new System.Random(rng.Next());
-            int limbs = rng.Next(4, 7);
-            float turn = Range(rng, 0f, Mathf.PI * 2f);
-            for (int i = 0; i < limbs; i++)
-            {
-                float a = turn + (i + Range(rng, -0.3f, 0.3f)) / limbs * Mathf.PI * 2f;
-                Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                float rise = Range(rng, 0.5f, 1.1f);
-                float length = (crownTop - fork) * Range(rng, 0.65f, 0.9f);
-                Vector3 start = forkAt + Vector3.down * Range(rng, 0f, 0.8f);
-                // Two crooked lengths: out and up, then bending further out.
-                Vector3 bend = start + (outward * 0.8f + Vector3.up * rise).normalized * length * 0.5f + RandomWobble(rng, 0.4f);
-                Vector3 end = bend + (outward * 1.2f + Vector3.up * rise * 0.6f).normalized * length * 0.55f + RandomWobble(rng, 0.5f);
-                float r0 = radius * Range(rng, 0.5f, 0.65f);
-                trunk.AddTube(start, bend, r0, r0 * 0.65f, Mathf.Max(4, sides - 2));
-                trunk.AddTube(bend, end, r0 * 0.65f, r0 * 0.2f, Mathf.Max(3, sides - 3));
-                clumps.Add((end, Range(rng, 2.2f, 3f)));
-                clumps.Add((bend + Vector3.up * 0.6f, Range(rng, 1.8f, 2.5f))); // (and along it, so the crown's full, not tufts on sticks)
-                // Side branches off it, each ending in a clump (far off, the clumps without the branch).
-                int side = rng.Next(2, 4);
-                for (int k = 0; k < side; k++)
-                {
-                    float t = Range(rng, 0.35f, 0.85f);
-                    Vector3 from = t < 0.5f ? Vector3.Lerp(start, bend, t * 2f) : Vector3.Lerp(bend, end, (t - 0.5f) * 2f);
-                    Vector3 dir = (outward + new Vector3(Range(rng, -0.9f, 0.9f), Range(rng, 0.1f, 0.9f), Range(rng, -0.9f, 0.9f))).normalized;
-                    // (Short, so its clump sits into the crown's mass rather than hanging out on its own like a pile of
-                    // leaves floating off the rest; its branch drawn at every distance.)
-                    Vector3 tip = from + dir * length * Range(rng, 0.18f, 0.3f);
-                    float r = r0 * Mathf.Lerp(0.5f, 0.2f, t);
-                    trunk.AddTube(from, tip, r, r * 0.2f, 3);
-                    clumps.Add((tip, Range(rng, 1.8f, 2.5f)));
-                }
-            }
-            // A dome over the middle and round its shoulders, so the crown's rounded and full, not a ring.
-            Vector3 dome = forkAt + Vector3.up * (crownTop - fork) * 0.78f;
-            clumps.Add((dome, crownRadius * 0.6f));
-            clumps.Add((forkAt + Vector3.up * (crownTop - fork) * 0.5f, crownRadius * 0.5f));
-            for (int i = 0; i < 4; i++)
-            {
-                float a = turn + (i + 0.5f) / 4f * Mathf.PI * 2f;
-                clumps.Add((dome + new Vector3(Mathf.Cos(a), -0.35f, Mathf.Sin(a)) * crownRadius * 0.55f, crownRadius * 0.42f));
-            }
-            AddRoots(trunk, rootRng, radius * 1.3f, lod == 0 ? 6 : lod == 1 ? 4 : 0, Mathf.Max(3, sides - 4), roots);
-
-            // The leaves: each clump a cluster of cards, the canopy's shading rounded (normals out from its middle).
-            // (Far off: fewer, bigger cards. Each clump's cards come from its own stream, so the far ones are the
-            // first few of the near ones, in the same places and turned the same way, only bigger and pulled in a
-            // little so the clump stays the same size: it used to deal them all out afresh, and the crown's leaves
-            // jumped about as you came nearer or went away.)
-            int cards = lod == 0 ? 34 : lod == 1 ? 14 : 7;
-            float cardSize = lod == 0 ? 1.4f : lod == 1 ? 2.3f : 3.4f;
-            foreach (var (at, size) in clumps)
-            {
-                var clumpRng = new System.Random(leafRng.Next());
-                float pull = Mathf.Clamp01((size - (cardSize - 1.4f) * 0.5f) / size);
-                for (int c = 0; c < cards; c++)
-                {
-                    Vector3 offset = Random3(clumpRng) * size * Mathf.Sqrt((float)clumpRng.NextDouble());
-                    Vector3 centre = at + offset * pull;
-                    Vector3 normal = (offset + Vector3.up * size * 0.3f).normalized;
-                    LeafCard(leaves, centre, normal, cardSize * Range(clumpRng, 0.8f, 1.25f), clumpRng);
-                }
-            }
-            return (trunk, leaves);
-        }
-
         // One leaf card: a square of the leaf texture, turned at random (but never quite edge-on to the sky), its
         // normal the clump's.
         static void LeafCard(MeshBuilder b, Vector3 centre, Vector3 normal, float size, System.Random rng)
@@ -164,8 +74,6 @@ namespace Game.World.Build
             float z = Range(rng, -1f, 1f), a = Range(rng, 0f, Mathf.PI * 2f), r = Mathf.Sqrt(1f - z * z);
             return new Vector3(r * Mathf.Cos(a), z, r * Mathf.Sin(a));
         }
-
-        static Vector3 RandomWobble(System.Random rng, float amount) => new Vector3(Range(rng, -amount, amount), Range(rng, -amount, amount) * 0.5f, Range(rng, -amount, amount));
 
         /// <summary>
         /// A birch: a slender, slightly crooked pale trunk in three lengths, thin branches rising from its upper half

@@ -126,7 +126,7 @@ namespace Game.World.Generation
         public float breakableTrees = 0.3f;
         [Range(0f, 0.5f), Tooltip("Share of planned tree spots left empty (natural gaps).")]
         public float emptyShare = 0.12f;
-        [Tooltip("Stands of pale birches among the oaks, mostly at the edges of clearings and trails.")]
+        [Tooltip("Stands of pale birches among the gnarled trees, mostly at the edges of clearings and trails.")]
         public int birchStands = 40;
         [Tooltip("How many birches in a stand (fewest, most).")]
         public Vector2 birchStandSize = new Vector2(3f, 6f);

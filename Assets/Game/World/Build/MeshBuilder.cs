@@ -13,6 +13,9 @@ namespace Game.World.Build
         // (Normals given with the vertex, e.g. a leaf canopy's rounded shading; zero: worked out from the faces.)
         readonly List<Vector3> normals = new List<Vector3>();
         bool anyNormals;
+        // (Pairs of vertices in one spot, where a tube's round closes: they get one normal between them, or the
+        // light would show a line down it.)
+        readonly List<(int a, int b)> seams = new List<(int a, int b)>();
 
         public int VertexCount => vertices.Count;
 
@@ -82,6 +85,42 @@ namespace Game.World.Build
             }
         }
 
+        /// <summary>
+        /// A tube that follows a path (a crooked limb, a twisted trunk), <paramref name="radius"/>(point, angle) thick:
+        /// the angle's the way round it, so it needn't be round (on an upright path, angle a faces (cos a, 0, sin a)).
+        /// Its texture goes <paramref name="round"/> once round and metres along; <paramref name="shear"/> (if given)
+        /// shifts it round at each point, to twist it.
+        /// </summary>
+        public void AddTube(IReadOnlyList<Vector3> path, System.Func<int, float, float> radius, int sides, float round = 1f, float[] shear = null)
+        {
+            int n = path.Count, first = vertices.Count;
+            Vector3 side = Vector3.zero;
+            float along = 0f;
+            for (int j = 0; j < n; j++)
+            {
+                Vector3 dir = (path[Mathf.Min(j + 1, n - 1)] - path[Mathf.Max(j - 1, 0)]).normalized;
+                // (Each ring turned as little as can be from the last, so the tube doesn't wring itself.)
+                side = j == 0 ? Vector3.Cross(Mathf.Abs(dir.y) < 0.95f ? Vector3.up : Vector3.right, dir) : side - dir * Vector3.Dot(side, dir);
+                side = side.normalized;
+                Vector3 up = Vector3.Cross(dir, side);
+                if (j > 0) along += (path[j] - path[j - 1]).magnitude;
+                for (int k = 0; k <= sides; k++)
+                {
+                    float a = k % sides / (float)sides * Mathf.PI * 2f, r = radius(j, a);
+                    AddVertex(path[j] + up * (Mathf.Cos(a) * r) + side * (Mathf.Sin(a) * r), new Vector2(k / (float)sides * round + (shear != null ? shear[j] : 0f), along));
+                }
+                seams.Add((vertices.Count - 1 - sides, vertices.Count - 1));
+            }
+            int ring = sides + 1;
+            for (int j = 0; j < n - 1; j++)
+                for (int k = 0; k < sides; k++)
+                {
+                    int a = first + j * ring + k, b = a + ring;
+                    AddTriangle(a, b, a + 1); // (clockwise seen from outside)
+                    AddTriangle(a + 1, b, b + 1);
+                }
+        }
+
         /// <summary>Copy another builder's triangles in, moved by <paramref name="matrix"/>.</summary>
         public void Append(MeshBuilder other, Matrix4x4 matrix)
         {
@@ -94,6 +133,7 @@ namespace Game.World.Build
                 anyNormals |= other.anyNormals;
             }
             foreach (int t in other.triangles) triangles.Add(t + offset);
+            foreach (var (a, b) in other.seams) seams.Add((a + offset, b + offset));
         }
 
         /// <summary>Copy a mesh's triangles in (positions and first UVs), moved by <paramref name="matrix"/>.</summary>
@@ -166,9 +206,10 @@ namespace Game.World.Build
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
-            if (anyNormals)
+            if (anyNormals || seams.Count > 0)
             {
                 var n = mesh.normals;
+                foreach (var (a, b) in seams) n[a] = n[b] = (n[a] + n[b]).normalized;
                 for (int i = 0; i < n.Length && i < normals.Count; i++) if (normals[i] != Vector3.zero) n[i] = normals[i].normalized;
                 mesh.normals = n;
             }

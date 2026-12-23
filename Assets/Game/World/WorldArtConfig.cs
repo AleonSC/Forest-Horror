@@ -39,7 +39,7 @@ namespace Game.World
         public Material water;
 
         [Header("Bark (for the built-in trees)")]
-        [Tooltip("The pines' trunks (U once round the trunk, V in metres up it). Empty: made in code.")]
+        [Tooltip("The living trees' trunks (U once round the trunk, V in metres up it). Empty: made in code.")]
         public Material bark;
         [Tooltip("Dead trees, logs and stumps' wood. Empty: made in code.")]
         public Material deadWood;

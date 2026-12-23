@@ -12,7 +12,7 @@ namespace Game.World.Generation
         public const int BirchVariants = 4;
         public const int WillowVariants = 3;
 
-        // Your own trees replace the oaks and the dead trees; birches and willows are always the built-in ones.
+        // Your own trees replace the living and the dead gnarled trees; birches and willows are always the built-in ones.
         static float[] Custom(TreeKind kind, WorldGenSettings s) =>
             kind == TreeKind.Pine ? s.livingTreeHeights : kind == TreeKind.Dead ? s.deadTreeHeights : null;
 
@@ -41,7 +41,7 @@ namespace Game.World.Generation
         {
             switch (kind)
             {
-                case TreeKind.Pine: return 10.5f + variant * 0.8f; // ("Pine" is the living tree: an oak now)
+                case TreeKind.Pine: return 10.5f + variant * 0.8f; // ("Pine" is the living tree: a gnarled one now, see GnarledTree)
                 case TreeKind.Birch: return 11f + variant * 1.3f;
                 case TreeKind.Willow: return 8f + variant * 1.1f;
                 default: return 8f + variant * 1.7f;
@@ -50,10 +50,10 @@ namespace Game.World.Generation
 
         /// <summary>How far the crown spreads from the trunk (before scaling). (A willow's leans out over the water.)</summary>
         public static float CrownRadius(TreeKind kind) =>
-            kind == TreeKind.Pine ? 5.5f : kind == TreeKind.Birch ? 2.6f : kind == TreeKind.Willow ? 7f : 3.5f;
+            kind == TreeKind.Pine ? 6.5f : kind == TreeKind.Birch ? 2.6f : kind == TreeKind.Willow ? 7f : 5.5f;
 
         /// <summary>Where the crown starts, as a share of the height.</summary>
         public static float CrownStart(TreeKind kind) =>
-            kind == TreeKind.Pine ? 0.33f : kind == TreeKind.Birch ? 0.45f : kind == TreeKind.Willow ? 0.3f : 0.4f;
+            kind == TreeKind.Birch ? 0.45f : 0.3f;
     }
 }

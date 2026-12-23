@@ -12,7 +12,7 @@ namespace Game.World.Build
     /// </summary>
     public sealed class Placeholders
     {
-        readonly Material wood, darkWood, canvas, metal, paint, stone, bark, needles;
+        readonly Material wood, darkWood, canvas, metal, paint, stone, bark, treeBark, treeCover;
         readonly Material tentCanvas, groundSheet, rope, ash, charcoal, ember, pot, sooty, birch, blanket, pillow;
         readonly Material ground;
         Material concrete, concreteDark, rust;
@@ -21,13 +21,14 @@ namespace Game.World.Build
 
         /// <param name="art">Your prefabs for the places (WorldArtConfig), used where set; null for all grey boxes.</param>
         /// <param name="ground">The forest floor's material (the bunker's earth mound), or null for plain earth.</param>
-        public Placeholders(List<Object> made, Material bark, Material needles, WorldArtConfig art = null, Material ground = null)
+        public Placeholders(List<Object> made, Material bark, Material treeBark, Material treeCover, WorldArtConfig art = null, Material ground = null)
         {
             this.ground = ground;
             this.made = made;
             this.art = art;
             this.bark = bark;
-            this.needles = needles;
+            this.treeBark = treeBark;
+            this.treeCover = treeCover;
             wood = Keep(RuntimeMaterials.Lit("Wood", new Color(0.15f, 0.11f, 0.08f), 0.2f));
             darkWood = Keep(RuntimeMaterials.Lit("Dark wood", new Color(0.07f, 0.05f, 0.04f), 0.25f));
             canvas = Keep(RuntimeMaterials.Lit("Canvas", new Color(0.24f, 0.21f, 0.15f), 0.1f));
@@ -166,7 +167,7 @@ namespace Game.World.Build
         {
             float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
             // The tree: a big one, just off the car's middle, right against its folded front.
-            var (trunk, crown) = ForestMeshes.Oak(rng, 16f, 0, 0.5f);
+            var (trunk, crown, _) = GnarledTree.Build(rng, 16f, true, trunkRadius: 0.42f, hollow: false);
             var tree = new GameObject("Crash tree") { layer = Layers.Trees }.transform;
             tree.SetParent(t, false);
             tree.localPosition = new Vector3(0.3f, -0.05f, 2.35f);
@@ -177,11 +178,11 @@ namespace Game.World.Build
             var tgo = new GameObject("Trunk") { layer = Layers.Trees };
             tgo.transform.SetParent(tree, false);
             tgo.AddComponent<MeshFilter>().sharedMesh = tm;
-            tgo.AddComponent<MeshRenderer>().sharedMaterial = bark != null ? bark : darkWood;
+            tgo.AddComponent<MeshRenderer>().sharedMaterial = treeBark;
             var cgo = new GameObject("Crown") { layer = Layers.Trees };
             cgo.transform.SetParent(tree, false);
             cgo.AddComponent<MeshFilter>().sharedMesh = cm;
-            cgo.AddComponent<MeshRenderer>().sharedMaterial = needles != null ? needles : darkWood;
+            cgo.AddComponent<MeshRenderer>().sharedMaterial = treeCover;
             var col = tree.gameObject.AddComponent<CapsuleCollider>();
             col.radius = 0.55f;
             col.height = 8f;
@@ -1017,15 +1018,15 @@ namespace Game.World.Build
             return tex;
         }
 
-        // The giant oak (the plan's "7x scale"), a landmark you can find your way by.
+        // The giant gnarled tree (the plan's "7x scale"), a landmark you can find your way by.
         void LandmarkTree(Transform t)
         {
-            var (trunk, crown) = ForestMeshes.Oak(new System.Random(7), 14f);
+            var (trunk, crown, _) = GnarledTree.Build(new System.Random(7), 14f, true);
             var trunkMesh = trunk.ToMesh("Landmark trunk");
             var crownMesh = crown.ToMesh("Landmark crown");
             made.Add(trunkMesh);
             made.Add(crownMesh);
-            foreach (var (mesh, mat) in new[] { (trunkMesh, bark), (crownMesh, needles) })
+            foreach (var (mesh, mat) in new[] { (trunkMesh, treeBark), (crownMesh, treeCover) })
             {
                 var go = new GameObject(mesh.name) { layer = Layers.Trees };
                 go.transform.SetParent(t, false);
@@ -1034,7 +1035,7 @@ namespace Game.World.Build
                 go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             }
             var col = t.gameObject.AddComponent<CapsuleCollider>();
-            col.radius = 2f;
+            col.radius = 3f;
             col.height = 40f;
             col.center = Vector3.up * 20f;
         }

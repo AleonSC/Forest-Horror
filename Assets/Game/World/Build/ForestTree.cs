@@ -19,6 +19,8 @@ namespace Game.World.Build
         public bool HasOwl;
         /// <summary>The breakable tree (the one model that can fall): every other tree stands whatever happens.</summary>
         public bool Breakable;
+        /// <summary>What flies off its crown when it bursts apart (one card of it), or null: its crown's own material.</summary>
+        public Material LooseLeaf;
         bool down;
 
         public bool Down => down;
@@ -113,7 +115,7 @@ namespace Game.World.Build
             // How big it is, and what it's made of.
             var bounds = new Bounds(Vector3.up, Vector3.one);
             bool any = false;
-            Material bark = null, leaf = null;
+            Material bark = null, leaf = LooseLeaf;
             foreach (int k in Kinds)
             {
                 forest.Remove(k, Home, Matrix);

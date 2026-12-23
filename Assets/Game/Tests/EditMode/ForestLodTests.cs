@@ -1,4 +1,5 @@
 using Game.World.Build;
+using Game.World.Generation;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -16,18 +17,34 @@ namespace Game.Tests
         }
 
         [Test]
-        public void Oaks_KeepTheirShape_AtEveryLevel()
+        public void GnarledTrees_KeepTheirShape_AtEveryLevel()
         {
             for (int seed = 1; seed <= 8; seed++)
-            {
-                var (t0, c0) = ForestMeshes.Oak(new System.Random(seed), 14f, 0);
-                for (int lod = 1; lod < 3; lod++)
+                foreach (bool living in new[] { true, false }) // (without a hollow: the far ones leave it out)
                 {
-                    var (t, c) = ForestMeshes.Oak(new System.Random(seed), 14f, lod);
-                    Close(t0.Bounds, t.Bounds, $"oak {seed} trunk LOD{lod}");
-                    Close(c0.Bounds, c.Bounds, $"oak {seed} crown LOD{lod}");
+                    var (w0, c0, _) = GnarledTree.Build(new System.Random(seed), 13f, living, 0, hollow: false);
+                    for (int lod = 1; lod < 3; lod++)
+                    {
+                        var (w, c, _) = GnarledTree.Build(new System.Random(seed), 13f, living, lod, hollow: false);
+                        Close(w0.Bounds, w.Bounds, $"gnarled {seed} wood LOD{lod}");
+                        if (living) Close(c0.Bounds, c.Bounds, $"gnarled {seed} cover LOD{lod}");
+                    }
                 }
-            }
+        }
+
+        // The plan keeps the giant and the lamps' sky clear by these heights and spreads.
+        [Test]
+        public void GnarledTrees_AreAsTallAndWideAsThePlanThinks()
+        {
+            for (int v = 0; v < TreeShapes.PineVariants; v++)
+                for (int seed = 1; seed <= 5; seed++)
+                {
+                    float height = TreeShapes.Height(TreeKind.Pine, v);
+                    var (wood, _, boughs) = GnarledTree.Build(new System.Random(seed * 31 + v), height, true);
+                    Assert.AreEqual(height, wood.Bounds.max.y, height * 0.12f, $"variant {v}, seed {seed}: height");
+                    Assert.Less(wood.Bounds.extents.x, TreeShapes.CrownRadius(TreeKind.Pine) * 1.3f, $"variant {v}, seed {seed}: spread");
+                    Assert.Greater(boughs.Length, 10);
+                }
         }
 
         [Test]

@@ -41,17 +41,18 @@ namespace Game.World
         readonly List<Vector3> normals = new List<Vector3>();
         readonly List<int> stemTris = new List<int>(), leafTris = new List<int>();
 
-        public static Vines Build(WorldPlan plan, ForestLifeSettings s, WorldWrap wrap, Transform parent)
+        /// <param name="boughs">Places along a tree's boughs (in its own space), or null where they aren't known.</param>
+        public static Vines Build(WorldPlan plan, System.Func<TreeSpot, Vector3[]> boughs, ForestLifeSettings s, WorldWrap wrap, Transform parent)
         {
             var v = new GameObject("Vines").AddComponent<Vines>();
             v.transform.SetParent(parent, false);
             v.wrap = wrap;
             v.s = s;
-            v.Make(plan);
+            v.Make(plan, boughs);
             return v;
         }
 
-        void Make(WorldPlan plan)
+        void Make(WorldPlan plan, System.Func<TreeSpot, Vector3[]> boughs)
         {
             stem = RuntimeMaterials.Lit("Vine", new Color(0.06f, 0.075f, 0.035f), 0.3f, true);
             leaf = RuntimeMaterials.Lit("Vine leaves", new Color(0.05f, 0.09f, 0.035f), 0.35f, true);
@@ -62,11 +63,22 @@ namespace Game.World
                 if (t.Kind == TreeKind.Willow) continue; // (its own strands hang there)
                 int strands = rng.Range(1, Mathf.Max(1, s.vinesPerTree) + 1);
                 float ground = plan.GroundAt(t.Position);
+                // The boughs a vine could hang from: well over your head, but not right up in the crown.
+                var places = new List<Vector3>();
+                float size = t.Breakable ? 1f : t.Scale;
+                foreach (var b in boughs(t) ?? System.Array.Empty<Vector3>())
+                    if (b.y * size > 3.5f && b.y * size < 9f) places.Add(Quaternion.Euler(0f, t.Yaw, 0f) * b * size);
                 for (int k = 0; k < strands; k++)
                 {
                     float a = rng.Angle();
                     Vector2 at = t.Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rng.Range(0.6f, t.Kind == TreeKind.Pine ? 1.5f : t.Kind == TreeKind.Birch ? 0.9f : 1.1f) * t.Scale;
                     float top = rng.Range(4.5f, 8f) * Mathf.Clamp(t.Scale, 0.7f, 1.3f);
+                    if (places.Count > 0)
+                    {
+                        Vector3 bough = places[rng.Range(0, places.Count)];
+                        at = t.Position + new Vector2(bough.x, bough.z);
+                        top = bough.y;
+                    }
                     float bottom = rng.Range(s.vineLowest, Mathf.Max(s.vineLowest, s.vineHighest));
                     var vine = new Vine
                     {

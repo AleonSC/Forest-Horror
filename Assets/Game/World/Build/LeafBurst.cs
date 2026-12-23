@@ -54,10 +54,11 @@ namespace Game.World.Build
                     for (int i = 0; i < vs.Length; i += step) points.Add(toWorld.MultiplyPoint3x4(vs[i]));
                 }
                 var mat = r.sharedMaterial;
-                if (mat != null && mat.HasProperty("_BaseColor")) colour = mat.GetColor("_BaseColor");
+                if (mat != null && mat.HasProperty("_BaseColor") && mat.GetColor("_BaseColor").maxColorComponent < 0.6f) colour = mat.GetColor("_BaseColor"); // (paler: a tint, its colours are in its texture)
                 r.enabled = false;
             }
             if (!any) return;
+            if (points.Count > 0) count = Mathf.Min(count, points.Count * 3); // (from a crown with little on it, only a few)
             if (points.Count == 0)
                 for (int i = 0; i < 200; i++)
                     points.Add(all.center + Vector3.Scale(all.extents, new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f))));

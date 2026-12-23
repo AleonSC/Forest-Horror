@@ -21,6 +21,8 @@ namespace Game.World.Build
         // other; so they stop short of it, by half a chunk.
         float TreeRange => Mathf.Min(200f, plan.Size * 0.5f - TerrainBuilder.ChunkSize * 0.5f - 2f);
         static readonly float[] TreeLods = { 40f, 95f };
+        // (The gnarled trees are finer up close, all their twigs drawn, so they simplify sooner.)
+        static readonly float[] GnarledLods = { 28f, 70f };
 
         readonly WorldPlan plan;
         readonly InstancedRenderer renderer;
@@ -31,7 +33,14 @@ namespace Game.World.Build
         readonly MaterialFixer fixer;
         readonly PrefabArt.Result[] livingArt, deadArt;
 
-        public Material Bark, Needles, DeadWood;
+        /// <summary>Plated bark: the willows, and logs and seats round the camps.</summary>
+        public Material Bark;
+        /// <summary>The gnarled trees: their wood, living and dead, and what's on it (lichen, leaves, hollows).</summary>
+        public Material TreeBark, DeadBark, TreeCover;
+        Material looseLeaf, looseLichen;
+        // Places along the built-in gnarled trees' boughs, by variant (null: your own trees, whose limbs aren't known).
+        Vector3[][] livingBoughs, deadBoughs;
+        Vector3[] breakableBoughs;
         /// <summary>Every standing tree, once populated (owls pick theirs from here).</summary>
         public readonly List<ForestTree> Trees = new List<ForestTree>();
         // How far the wind leans each over (its top moves this much of its height per unit of wind): a tree's top moves
@@ -41,7 +50,7 @@ namespace Game.World.Build
         public const float TreeSway = 0.06f, DeadTreeSway = 0.035f;
         // (Birches are slender and give more; a willow's strands swing far more than its wood.)
         const float BirchSway = 0.08f, WillowSway = 0.04f, WillowStrandSway = 0.14f;
-        Material bushA, bushB, grassDry, grassGreen, tallGrass, rock, logWood;
+        Material bushA, bushB, grassDry, grassGreen, tallGrass, rock, logWood, deadWood;
 
         /// <param name="livingArt">Your living trees, already extracted (their heights went into the plan), or null.</param>
         public ForestPopulator(WorldPlan plan, InstancedRenderer renderer, List<Transform> chunks, List<Object> made,
@@ -59,17 +68,22 @@ namespace Game.World.Build
             // (Pale enough to catch a little of your light and the lamps': darker and the trees were flat black shapes.)
             // Bark: plates of layered scales and deep fissures, round the built-in trunks (or your own).
             Bark = art != null && art.bark != null ? Instanced(fixer.Fix(art.bark)) : Surface("Bark", ForestTextures.Bark, ForestSurfaces.BarkTiling, Color.white);
-            // The oaks' leaves: cards of a cut-out spray of leaves, lit alike on both faces.
-            Needles = Mat("Oak leaves", new Color(0.85f, 0.9f, 0.8f), 0.22f, true, ForestTextures.OakLeaves, Vector2.one);
-            RuntimeMaterials.SetCutout(Needles, ForestTextures.LeafCut);
-            DeadWood = art != null && art.deadWood != null ? Instanced(fixer.Fix(art.deadWood)) : Surface("Dead wood", ForestTextures.DeadWood, ForestSurfaces.BarkTiling, Color.white);
+            // The gnarled trees: ropes of bare grey wood (the dead ones' colder and paler), and one cut-out picture for
+            // the cards of lichen and leaves and the black of the hollows, lit alike on both faces.
+            Material yours = art != null && art.deadWood != null ? Instanced(fixer.Fix(art.deadWood)) : null;
+            TreeBark = art != null && art.bark != null ? Bark : Surface("Gnarled bark", ForestTextures.GnarledBark, GnarledTree.BarkTiling, new Color(0.92f, 0.88f, 0.84f));
+            DeadBark = yours != null ? yours : Surface("Gnarled dead wood", ForestTextures.GnarledBark, GnarledTree.BarkTiling, Color.white);
+            TreeCover = Cover("Lichen and leaves", new Rect(0f, 0f, 1f, 1f));
+            looseLeaf = Cover("Loose leaves", GnarledTree.CoverTexture.Leaves);
+            looseLichen = Cover("Loose lichen (leafy)", GnarledTree.CoverTexture.LichenA);
             bushA = Mat("Bush leaves", new Color(0.07f, 0.11f, 0.045f), 0.3f, true); // (leaves: double-sided, a little waxy)
             bushB = Mat("Bush leaves (dry)", new Color(0.13f, 0.11f, 0.045f), 0.25f, true);
             grassDry = Mat("Dry grass", new Color(0.24f, 0.2f, 0.12f), 0.1f, true);
             grassGreen = Mat("Grass", new Color(0.09f, 0.11f, 0.06f), 0.1f, true);
             tallGrass = Mat("Tall grass", new Color(0.17f, 0.16f, 0.09f), 0.1f, true);
             rock = Mat("Rock", new Color(0.18f, 0.18f, 0.17f), 0.25f, false);
-            logWood = art != null && art.deadWood != null ? DeadWood : Surface("Log", ForestTextures.DeadWood, new Vector2(2f, 1f), new Color(0.75f, 0.7f, 0.65f));
+            deadWood = yours != null ? yours : Surface("Dead wood", ForestTextures.DeadWood, ForestSurfaces.BarkTiling, Color.white);
+            logWood = yours != null ? yours : Surface("Log", ForestTextures.DeadWood, new Vector2(2f, 1f), new Color(0.75f, 0.7f, 0.65f));
         }
 
         Material Mat(string name, Color c, float smooth, bool doubleSided, Texture2D texture = null, Vector2 tiling = default)
@@ -94,6 +108,15 @@ namespace Game.World.Build
             return m;
         }
 
+        // The gnarled trees' cut-out cards, showing this part of their picture.
+        Material Cover(string name, Rect part)
+        {
+            var m = Mat(name, Color.white, 0.1f, true, ForestTextures.GnarledCover, part.size);
+            m.SetTextureOffset("_BaseColorMap", part.position);
+            RuntimeMaterials.SetCutout(m, ForestTextures.LeafCut);
+            return m;
+        }
+
         Mesh Keep(Mesh m)
         {
             made.Add(m);
@@ -113,9 +136,9 @@ namespace Game.World.Build
 
         void AddTrees()
         {
-            // Per kind and variant: the renderer kinds that draw it (a built-in pine is two: trunk and crown).
-            var pine = livingArt != null ? FromPrefabs("Tree", livingArt, TreeLods, TreeRange, true, Layers.Trees) : BuiltInPines();
-            var dead = deadArt != null ? FromPrefabs("Dead tree", deadArt, TreeLods, TreeRange, true, Layers.Trees) : BuiltInDead();
+            // Per kind and variant: the renderer kinds that draw it (a built-in tree is two: trunk and crown).
+            var pine = livingArt != null ? FromPrefabs("Tree", livingArt, TreeLods, TreeRange, true, Layers.Trees) : BuiltInGnarled(TreeKind.Pine, null);
+            var dead = deadArt != null ? FromPrefabs("Dead tree", deadArt, TreeLods, TreeRange, true, Layers.Trees) : BuiltInGnarled(TreeKind.Dead, null);
             float custom = art != null ? Mathf.Max(0.01f, art.treeSize) : 1f;
             foreach (var set in pine) foreach (int k in set) renderer.SetSway(k, TreeSway);
             foreach (var set in dead) foreach (int k in set) renderer.SetSway(k, DeadTreeSway);
@@ -123,8 +146,8 @@ namespace Game.World.Build
             foreach (int k in breakable) renderer.SetSway(k, DeadTreeSway);
             // Roots: only on a few, and only where the ground's nearly flat (on a slope the downhill ones would
             // stand out of it). The same trees, with roots drawn.
-            var rootedPine = livingArt == null ? BuiltInPines(true) : null;
-            var rootedDead = deadArt == null ? BuiltInDead(true) : null;
+            var rootedPine = livingArt == null ? BuiltInGnarled(TreeKind.Pine, pine) : null;
+            var rootedDead = deadArt == null ? BuiltInGnarled(TreeKind.Dead, dead) : null;
             if (rootedPine != null) foreach (var set in rootedPine) foreach (int k in set) renderer.SetSway(k, TreeSway);
             if (rootedDead != null) foreach (var set in rootedDead) foreach (int k in set) renderer.SetSway(k, DeadTreeSway);
             var birch = BuiltInBirches();
@@ -135,7 +158,7 @@ namespace Game.World.Build
                 if (t.Removed) continue;
                 bool isPine = t.Kind == TreeKind.Pine;
                 bool builtInOnly = t.Kind == TreeKind.Birch || t.Kind == TreeKind.Willow; // (never your own prefabs)
-                // (The breakable tree: its one model, the small dead tree, always the same size.)
+                // (The breakable tree: its one model, a small dead tree, always the same size.)
                 float size = t.Breakable ? 1f : t.Scale * (!builtInOnly && (isPine ? livingArt : deadArt) != null ? custom : 1f);
                 var rooted = builtInOnly ? null : isPine ? rootedPine : rootedDead;
                 bool roots = !t.Breakable && rooted != null && Rooted(t.Position);
@@ -152,8 +175,12 @@ namespace Game.World.Build
                 marker.Home = t.Position;
                 marker.Matrix = m;
                 marker.Breakable = t.Breakable;
+                // (The gnarled ones' trunks: thicker, the taller they are.)
+                bool gnarled = t.Breakable || (isPine ? livingArt == null : t.Kind == TreeKind.Dead && deadArt == null);
+                float gnarledHeight = t.Breakable ? BreakableStage.Height : TreeShapes.Height(t.Kind, t.Variant);
+                if (gnarled) marker.LooseLeaf = isPine ? looseLeaf : looseLichen;
                 var col = treeGo.AddComponent<CapsuleCollider>();
-                col.radius = (t.Kind == TreeKind.Willow ? 0.45f : t.Kind == TreeKind.Birch ? 0.2f : 0.3f) * size;
+                col.radius = (gnarled ? GnarledTree.TrunkRadius(gnarledHeight) * 0.9f : t.Kind == TreeKind.Willow ? 0.45f : t.Kind == TreeKind.Birch ? 0.2f : 0.3f) * size;
                 col.height = 6f * size;
                 col.center = Vector3.up * 3f * size;
             }
@@ -163,10 +190,48 @@ namespace Game.World.Build
         // every time), so it breaks into the same logs wherever it stands.
         int[] BuiltInBreakable()
         {
-            var lods = new Mesh[3];
+            // (No hollow: its black would hang in the air once the trunk's cut up.)
+            return Gnarled("Breakable dead tree", BreakableSeed, BreakableStage.Height, false, DeadBark, false, -1, false, out breakableBoughs);
+        }
+
+        // One gnarled tree, near to far, drawn as two kinds: its trunk (and limbs), and its crown (what's on them).
+        // With roots, the crown's the plain one's (crownKind), since it's the same.
+        int[] Gnarled(string name, int seed, float height, bool living, Material wood, bool roots, int crownKind, bool hollow, out Vector3[] boughs)
+        {
+            var trunks = new Mesh[3];
+            var crowns = new Mesh[3];
+            boughs = null;
             for (int lod = 0; lod < 3; lod++)
-                lods[lod] = Keep(ForestMeshes.DeadTree(new System.Random(BreakableSeed), BreakableStage.Height, lod).ToMesh($"Breakable dead tree LOD{lod}"));
-            return new[] { renderer.AddKind(InstancedRenderer.Kind.Simple("Breakable dead tree", lods, DeadWood, TreeLods, TreeRange, true, Layers.Trees)) };
+            {
+                var (w, c, b) = GnarledTree.Build(new System.Random(seed), height, living, lod, roots, hollow: hollow);
+                trunks[lod] = Keep(w.ToMesh($"{name} trunk LOD{lod}"));
+                if (crownKind < 0) crowns[lod] = Keep(c.ToMesh($"{name} crown LOD{lod}"));
+                boughs ??= b;
+            }
+            int trunk = renderer.AddKind(InstancedRenderer.Kind.Simple($"{name} trunk", trunks, wood, GnarledLods, TreeRange, true, Layers.Trees));
+            if (crownKind < 0) crownKind = renderer.AddKind(InstancedRenderer.Kind.Simple($"{name} crown", crowns, TreeCover, GnarledLods, TreeRange, true, Layers.Trees));
+            return new[] { trunk, crownKind };
+        }
+
+        // The living trees or the dead ones, every variant. Given the plain ones: the same trees, with roots drawn.
+        int[][] BuiltInGnarled(TreeKind kind, int[][] plain)
+        {
+            bool living = kind == TreeKind.Pine;
+            var kinds = new int[living ? TreeShapes.PineVariants : TreeShapes.DeadVariants][];
+            var boughs = new Vector3[kinds.Length][];
+            for (int v = 0; v < kinds.Length; v++)
+                kinds[v] = Gnarled($"{(living ? "Gnarled" : "Gnarled dead")} {v}{(plain != null ? " rooted" : "")}", plan.Seed * (living ? 31 : 37) + v, TreeShapes.Height(kind, v),
+                                   living, living ? TreeBark : DeadBark, plain != null, plain != null ? plain[v][1] : -1, true, out boughs[v]);
+            if (living) livingBoughs = boughs; else deadBoughs = boughs;
+            return kinds;
+        }
+
+        /// <summary>Places along this tree's boughs (in its own space, before its scale), once populated, or null if they aren't known.</summary>
+        public Vector3[] BoughsOf(in TreeSpot t)
+        {
+            if (t.Breakable) return breakableBoughs;
+            var all = t.Kind == TreeKind.Pine ? livingBoughs : t.Kind == TreeKind.Dead ? deadBoughs : null;
+            return all?[t.Variant % all.Length];
         }
 
         const int BreakableSeed = 4217;
@@ -191,31 +256,7 @@ namespace Game.World.Build
             return true;
         }
 
-        int[][] BuiltInPines(bool roots = false)
-        {
-            var kinds = new int[TreeShapes.PineVariants][];
-            for (int v = 0; v < kinds.Length; v++)
-            {
-                var trunks = new Mesh[3];
-                var crowns = new Mesh[3];
-                for (int lod = 0; lod < 3; lod++)
-                {
-                    var (t, c) = ForestMeshes.Oak(new System.Random(plan.Seed * 31 + v), TreeShapes.Height(TreeKind.Pine, v), lod, -1f, roots);
-                    string r = roots ? " rooted" : "";
-                    trunks[lod] = Keep(t.ToMesh($"Oak {v}{r} trunk LOD{lod}"));
-                    crowns[lod] = Keep(c.ToMesh($"Oak {v}{r} crown LOD{lod}"));
-                }
-                string rr = roots ? " rooted" : "";
-                kinds[v] = new[]
-                {
-                    renderer.AddKind(InstancedRenderer.Kind.Simple($"Oak trunk {v}{rr}", trunks, Bark, TreeLods, TreeRange, true, Layers.Trees)),
-                    renderer.AddKind(InstancedRenderer.Kind.Simple($"Oak crown {v}{rr}", crowns, Needles, TreeLods, TreeRange, true, Layers.Trees)),
-                };
-            }
-            return kinds;
-        }
-
-        // Birches: pale bark (with its "eyes"), and small yellowing leaves on the oak's leaf cards.
+        // Birches: pale bark (with its "eyes"), and small yellowing leaves, on cards.
         int[][] BuiltInBirches()
         {
             var barkTex = TreeTextures.BirchBark(plan.Seed * 43 + 1);
@@ -244,7 +285,7 @@ namespace Game.World.Build
             return kinds;
         }
 
-        // Willows: the oaks' bark on the wood, and the strands of narrow grey-green leaves.
+        // Willows: plated bark on the wood, and the strands of narrow grey-green leaves.
         int[][] BuiltInWillows()
         {
             var strandTex = TreeTextures.WillowStrand(plan.Seed * 53 + 1);
@@ -269,19 +310,6 @@ namespace Game.World.Build
                 };
                 renderer.SetSway(kinds[v][0], WillowSway);
                 renderer.SetSway(kinds[v][1], WillowStrandSway);
-            }
-            return kinds;
-        }
-
-        int[][] BuiltInDead(bool roots = false)
-        {
-            var kinds = new int[TreeShapes.DeadVariants][];
-            for (int v = 0; v < kinds.Length; v++)
-            {
-                var lods = new Mesh[3];
-                for (int lod = 0; lod < 3; lod++)
-                    lods[lod] = Keep(ForestMeshes.DeadTree(new System.Random(plan.Seed * 37 + v), TreeShapes.Height(TreeKind.Dead, v), lod, roots).ToMesh($"Dead tree {v}{(roots ? " rooted" : "")} LOD{lod}"));
-                kinds[v] = new[] { renderer.AddKind(InstancedRenderer.Kind.Simple($"Dead tree {v}{(roots ? " rooted" : "")}", lods, DeadWood, TreeLods, TreeRange, true, Layers.Trees)) };
             }
             return kinds;
         }
@@ -352,7 +380,7 @@ namespace Game.World.Build
                     renderer.AddKind(InstancedRenderer.Kind.Simple($"Laurel stems {v}", new[] { Keep(st.ToMesh($"Laurel stems {v}")) }, Bark, new float[0], BushRange, true, Layers.Default)),
                     renderer.AddKind(InstancedRenderer.Kind.Simple($"Laurel leaves {v}", new[] { Keep(lv.ToMesh($"Laurel leaves {v}")) }, laurelLeaves, new float[0], BushRange + 15f, true, Layers.Default)),
                 };
-                dead[v] = renderer.AddKind(InstancedRenderer.Kind.Simple($"Dead thicket {v}", new[] { Keep(ForestMeshes.DeadThicket(new System.Random(plan.Seed * 67 + v)).ToMesh($"Dead thicket {v}")) }, DeadWood, new float[0], BushRange + 15f, true, Layers.Default));
+                dead[v] = renderer.AddKind(InstancedRenderer.Kind.Simple($"Dead thicket {v}", new[] { Keep(ForestMeshes.DeadThicket(new System.Random(plan.Seed * 67 + v)).ToMesh($"Dead thicket {v}")) }, deadWood, new float[0], BushRange + 15f, true, Layers.Default));
                 foreach (int k in stems[v]) renderer.SetSway(k, BushSway * 0.6f, pushed: true);
                 renderer.SetSway(dead[v], BushSway * 0.4f, pushed: true);
             }

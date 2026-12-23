@@ -200,7 +200,7 @@ namespace Game.World.Build
                 wrap.Add(sign.transform, foot);
             }
 
-            var props = new Placeholders(made, populator.Bark, populator.Needles, art, ground);
+            var props = new Placeholders(made, populator.Bark, populator.TreeBark, populator.TreeCover, art, ground);
             var loot = new List<Loot>();
             for (int i = 0; i < plan.Structures.Count; i++)
             {
@@ -233,7 +233,7 @@ namespace Game.World.Build
             var life = setup != null ? setup.Get<ForestLifeConfig>() : null;
             var lifeSettings = life != null ? life.settings : new ForestLifeSettings();
             Webs.Build(plan, lifeSettings, wrap, root);
-            Vines.Build(plan, lifeSettings, wrap, root);
+            Vines.Build(plan, t => populator.BoughsOf(t), lifeSettings, wrap, root);
             Owls.Build(plan, populator.Trees, lifeSettings, wrap, root);
             Ponds.Build(plan, lifeSettings, wrap, root);
 

@@ -19,17 +19,17 @@ namespace Game.World.Build
         // (Fixed seeds: one look for every world, so they're made once.)
         const int Seed = 1847;
 
-        static Task<SurfacePixels> floorJob, patchesJob, grainJob, barkJob, deadJob, trailJob;
-        static Set floor, bark, dead, trail;
-        static Texture2D patches, grain, oakLeaves;
+        static Task<SurfacePixels> floorJob, patchesJob, grainJob, barkJob, deadJob, trailJob, gnarledJob, coverJob;
+        static Set floor, bark, dead, trail, gnarled;
+        static Texture2D patches, grain, oakLeaves, gnarledCover;
         static float trailShare = -1f, trailHalf = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnPlay()
         {
-            floorJob = patchesJob = grainJob = barkJob = deadJob = trailJob = null;
-            floor = bark = dead = trail = null;
-            patches = grain = oakLeaves = null;
+            floorJob = patchesJob = grainJob = barkJob = deadJob = trailJob = gnarledJob = coverJob = null;
+            floor = bark = dead = trail = gnarled = null;
+            patches = grain = oakLeaves = gnarledCover = null;
             trailShare = trailHalf = -1f;
         }
 
@@ -41,6 +41,8 @@ namespace Game.World.Build
             if (grain == null && grainJob == null) grainJob = Task.Run(() => ForestSurfaces.TrailGrain(Seed));
             if (bark == null && barkJob == null) barkJob = Task.Run(() => ForestSurfaces.Bark(Seed, false));
             if (dead == null && deadJob == null) deadJob = Task.Run(() => ForestSurfaces.Bark(Seed + 1, true));
+            if (gnarled == null && gnarledJob == null) gnarledJob = Task.Run(() => GnarledSurfaces.Bark(Seed));
+            if (gnarledCover == null && coverJob == null) coverJob = Task.Run(() => GnarledSurfaces.Cover(Seed));
             bool trailChanged = !Mathf.Approximately(trailShare, trailSolidShare) || !Mathf.Approximately(trailHalf, trailHalfWidth);
             if (trailChanged || (trail == null && trailJob == null))
             {
@@ -61,6 +63,21 @@ namespace Game.World.Build
 
         public static Set DeadWood => Ready(ref dead, ref deadJob, "Dead wood", true, () => ForestSurfaces.Bark(Seed + 1, true));
 
+        /// <summary>The gnarled trees' wood, living and dead.</summary>
+        public static Set GnarledBark => Ready(ref gnarled, ref gnarledJob, "Gnarled bark", true, () => GnarledSurfaces.Bark(Seed));
+
+        /// <summary>The picture the gnarled trees' lichen, leaves and hollows are cut from (<see cref="GnarledTree.CoverTexture"/>).</summary>
+        public static Texture2D GnarledCover
+        {
+            get
+            {
+                if (gnarledCover != null) return gnarledCover;
+                var px = coverJob != null ? coverJob.Result : GnarledSurfaces.Cover(Seed);
+                coverJob = null;
+                return gnarledCover = CutOut(px, "Gnarled cover");
+            }
+        }
+
         /// <summary>The trails' earth (call <see cref="Warm"/> first with the trails' size).</summary>
         public static Set Trail => Ready(ref trail, ref trailJob, "Trail earth", false, () => ForestSurfaces.Trail(Seed, Mathf.Max(0f, trailShare), Mathf.Max(0.3f, trailHalf), 3f));
 
@@ -69,27 +86,33 @@ namespace Game.World.Build
         {
             get
             {
-                if (oakLeaves != null) return oakLeaves;
-                var px = ForestSurfaces.OakLeaves(Seed);
-                oakLeaves = new Texture2D(px.Width, px.Height, TextureFormat.RGBA32, true) { name = "Oak leaves", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
-                // Each smaller level (seen further off) keeps as much leaf showing past the cut-out as the full one:
-                // left to plain averaging, the leaves' edges blur below the cut and far canopies go thin and holey.
-                var level = px.Albedo;
-                int w = px.Width;
-                float coverage = Coverage(level, LeafCut);
-                for (int mip = 0; mip < oakLeaves.mipmapCount; mip++)
-                {
-                    if (mip > 0)
-                    {
-                        level = Half(level, w);
-                        w = Mathf.Max(1, w / 2);
-                        KeepCoverage(level, coverage, LeafCut);
-                    }
-                    oakLeaves.SetPixels(level, mip);
-                }
-                oakLeaves.Apply(false, true);
+                if (oakLeaves == null) oakLeaves = CutOut(ForestSurfaces.OakLeaves(Seed), "Oak leaves");
                 return oakLeaves;
             }
+        }
+
+        // A texture to be cut out by its alpha. Each smaller level (seen further off) keeps as much leaf showing past
+        // the cut as the full one: left to plain averaging, the leaves' edges blur below the cut and far canopies go
+        // thin and holey.
+        static Texture2D CutOut(SurfacePixels px, string name)
+        {
+            var tex = new Texture2D(px.Width, px.Height, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+            var level = px.Albedo;
+            int w = px.Width, h = px.Height;
+            float coverage = Coverage(level, LeafCut);
+            for (int mip = 0; mip < tex.mipmapCount; mip++)
+            {
+                if (mip > 0)
+                {
+                    level = Half(level, w, h);
+                    w = Mathf.Max(1, w / 2);
+                    h = Mathf.Max(1, h / 2);
+                    KeepCoverage(level, coverage, LeafCut);
+                }
+                tex.SetPixels(level, mip);
+            }
+            tex.Apply(false, true);
+            return tex;
         }
 
         /// <summary>The trails' fine grain (a detail map, in world space).</summary>
@@ -128,9 +151,9 @@ namespace Game.World.Build
             return n / (float)Mathf.Max(1, px.Length);
         }
 
-        static Color[] Half(Color[] src, int w)
+        static Color[] Half(Color[] src, int w, int h)
         {
-            int h = w, nw = Mathf.Max(1, w / 2), nh = Mathf.Max(1, h / 2);
+            int nw = Mathf.Max(1, w / 2), nh = Mathf.Max(1, h / 2);
             var dst = new Color[nw * nh];
             for (int y = 0; y < nh; y++)
             for (int x = 0; x < nw; x++)

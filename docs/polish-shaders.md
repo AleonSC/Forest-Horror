@@ -1685,3 +1685,21 @@ From the car-site mock-ups, the car's site is now "Into the pine": it ran off th
   - Out of reach, nothing on the surface can take you.
   - A scour above stops advancing and creeping and waits, as under the watchtower.
   - Crawlers don't leap at you either (they now check it too).
+
+## Gnarled trees
+
+From the tree mock-ups, the living and the dead trees are now gnarled (`GnarledTree`), in place of the oaks and the plain dead trees. Birches and willows are as they were.
+- **The shape:**
+  - a stout trunk twisted like rope, ridges of wood winding up it and swelling into the ground, on a corkscrew lean;
+  - three to five crooked limbs that fork three times more, down to bare fingers;
+  - about half have a dark hollow with a thick rolled lip, 1.2-1.9 m up;
+  - beards of pale lichen hang from the limbs, more on the living ones;
+  - the living ones carry sparse sprays of small dry leaves, so you see sky and limbs through the crown.
+- **Same plan as before:** the heights are the same, and the crowns' spreads (`TreeShapes.CrownRadius`: living 6.5 m, dead 5.5 m, before the tree's scale) keep the giant and the lamps' sky clear. Trunk colliders follow each tree's own thickness.
+- **The surfaces** (`GnarledSurfaces`, made in code): grey wood in ropes of grain, split and stained; and one cut-out picture for the cards, with two beards of lichen, a leafy twig and the hollows' black. Your own `WorldArtConfig` trees, bark and dead wood still take over when set.
+- **Cost:** about 3,600-6,700 triangles within 28 m, 1,100-2,000 to 70 m, 360-700 beyond. The same tree at every distance (`ForestLodTests`).
+- **What goes with them:**
+  - the breakable tree is a small gnarled dead one (still 6.5 m), and cuts into logs as before;
+  - the car's in a gnarled tree;
+  - vines hang from the trees' real boughs;
+  - owls sit clear of the thicker trunks.

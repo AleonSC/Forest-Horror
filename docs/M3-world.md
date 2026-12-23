@@ -22,11 +22,11 @@ new world.
   bearing is within 12° of it: no tree or hill hides it from where you wake. The giant itself comes in M5.
 - **10 lamps**, each in its own 12 m clearing with tall grass and open sky above. Crank them as before.
 - **Structures** as grey boxes for now: the cabin, 2 shacks, 3 campsites, the watchtower, the car, and the
-  giant landmark pine. There's also **the lone door**. Their insides and uses come in M4/M5.
+  giant landmark tree. There's also **the lone door**. Their insides and uses come in M4/M5.
 - **14 glades** full of tall grass.
 - **Trails** linking the lamps (darker packed earth, petering out in places), a patch of trodden earth under each lamp (the trails run out of it),
   and paths up to the structures.
-- **The forest**: about 2,600 trees (pines and dead ones, a few old giants), 1,400 bushes, about 30,000 grass
+- **The forest**: about 2,600 trees (gnarled ones, living and dead, a few old giants; birches in stands, willows by the ponds), 1,400 bushes, about 30,000 grass
   clumps, rocks, boulders and logs.
 - **Wrapping**: walk off one edge and you come back in on the other, with nothing jumping in view.
 
