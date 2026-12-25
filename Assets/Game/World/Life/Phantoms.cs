@@ -105,10 +105,10 @@ namespace Game.World
             Octagon(face, 0.39f, 0.006f, white, 0f);
             Octagon(face, 0.36f, 0.004f, red, 0.005f);
             Octagon(face, 0.39f, 0.006f, metal, -0.007f); // (the bare back)
-            // STOP, in blocks of white.
+            // STOP, in blocks of white. The face is seen looking down -z, where x runs right to left, so it is laid out along -x.
             const float h = 0.15f, w = 0.022f;
             float x0 = -0.21f;
-            void Bar(float x, float y, float sx, float sy) => Box(face, new Vector3(x, y, 0.009f), new Vector3(sx, sy, 0.002f), white);
+            void Bar(float x, float y, float sx, float sy) => Box(face, new Vector3(-x, y, 0.009f), new Vector3(sx, sy, 0.002f), white);
             // S
             Bar(x0 + 0.04f, h * 0.5f - w * 0.5f, 0.08f, w); Bar(x0 + 0.04f, 0f, 0.08f, w); Bar(x0 + 0.04f, -h * 0.5f + w * 0.5f, 0.08f, w);
             Bar(x0 + w * 0.5f, h * 0.25f, w, h * 0.5f); Bar(x0 + 0.08f - w * 0.5f, -h * 0.25f, w, h * 0.5f);
